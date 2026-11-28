@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS retail.silver.ref_country (
   country_name   STRING  NOT NULL COMMENT 'Standard English short name',
   code_type      STRING  NOT NULL COMMENT 'iso_3166_1 | iso_reserved | user_assigned | unknown',
   is_iso_3166    BOOLEAN NOT NULL COMMENT 'True if the code is an ISO 3166-1 country or territory (e.g. HK, BM are territories). False for regions, trading blocs and unknown',
-  is_domestic    BOOLEAN NOT NULL COMMENT 'True for the United Kingdom, the retailer''s home market',
+  is_domestic    BOOLEAN NOT NULL COMMENT 'True for the United Kingdom, the retailer\'s home market',
   mapping_note   STRING           COMMENT 'Why a non-obvious mapping was chosen, and any assumption pending business confirmation',
   source         STRING           COMMENT 'ISO 3166-1, or assumption pending confirmation',
   CONSTRAINT pk_ref_country PRIMARY KEY (source_country)

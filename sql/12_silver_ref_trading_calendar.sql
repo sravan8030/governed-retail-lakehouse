@@ -33,7 +33,7 @@ listed AS (
     -- England and Wales bank holidays in range (17)
     (DATE'2009-12-25', 'bank_holiday', 'Christmas Day'),
     (DATE'2009-12-28', 'bank_holiday', 'Boxing Day (substitute day)'),
-    (DATE'2010-01-01', 'bank_holiday', 'New Year''s Day'),
+    (DATE'2010-01-01', 'bank_holiday', 'New Year\'s Day'),
     (DATE'2010-04-02', 'bank_holiday', 'Good Friday'),
     (DATE'2010-04-05', 'bank_holiday', 'Easter Monday'),
     (DATE'2010-05-03', 'bank_holiday', 'Early May bank holiday'),
@@ -41,7 +41,7 @@ listed AS (
     (DATE'2010-08-30', 'bank_holiday', 'Summer bank holiday'),
     (DATE'2010-12-27', 'bank_holiday', 'Christmas Day (substitute day)'),
     (DATE'2010-12-28', 'bank_holiday', 'Boxing Day (substitute day)'),
-    (DATE'2011-01-03', 'bank_holiday', 'New Year''s Day (substitute day)'),
+    (DATE'2011-01-03', 'bank_holiday', 'New Year\'s Day (substitute day)'),
     (DATE'2011-04-22', 'bank_holiday', 'Good Friday'),
     (DATE'2011-04-25', 'bank_holiday', 'Easter Monday'),
     (DATE'2011-04-29', 'bank_holiday', 'Wedding of Prince William and Catherine Middleton'),
@@ -93,6 +93,11 @@ SELECT business_date,
        END AS source
 FROM classified;
 
+/*--test
+SELECT business_date, holiday_name
+FROM retail.silver.ref_trading_calendar
+WHERE holiday_name LIKE 'New Year%';
+*/
 --Step 3: ownership and business accountability (D013). Stewards maintain reference data; owners are accountable for it
 ALTER TABLE retail.silver.ref_trading_calendar OWNER TO `retail_data_stewards`;
 ALTER TABLE retail.silver.ref_trading_calendar
@@ -160,7 +165,12 @@ WHERE schema_name = 'silver' AND table_name = 'ref_trading_calendar';
 
 --Step 5: negative test, run once, then comment out.
 -- Expect an error: CHECK constraint reason_matches_flag violated (a closed day with no reason)
--- INSERT INTO retail.silver.ref_trading_calendar (business_date, day_name, is_trading_day, non_trading_reason)
--- VALUES (DATE'2012-01-01', 'Sun', false, NULL);
+--INSERT INTO retail.silver.ref_trading_calendar (business_date, day_name, is_trading_day, non_trading_reason)
+--VALUES (DATE'2012-01-01', 'Sun', false, NULL);
 
 -- Then rerun the governance controls: CTL_TAG_VOCABULARY and CTL_OWNERSHIP_NO_PERSON, expect 0 rows each
+
+SELECT country, COUNT(*) AS total_rows
+FROM retail.bronze.transactions
+GROUP BY country
+ORDER BY total_rows DESC;

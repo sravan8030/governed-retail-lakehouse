@@ -285,5 +285,37 @@
 
 - Learned: an anti join catches missing mappings, but only a row-count comparison catches duplicate ones, because the primary key isn't enforced.
 
+- `sql/14_silver_ref_stock_code.sql`: `retail.silver.ref_stock_code`, 61 codes outside the standard product scheme, with line type (D020). Standard-scheme codes are products by rule; anything else is quarantined.
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Shape | 61 codes, 20 needing review | As expected: Pass |
+| Every line classified by table or rule | 0 rows | 0 rows: Pass |
+| Table and rule never overlap | 0 rows | 0 rows: Pass |
+| Rows by line type | product 1,061,458 ... bad_debt 6; 1,067,371 total; no unknown | All counts match: Pass |
+| Insert `'post '`; insert line type `commission` | Refused | Refused by `normalised_code`; by `valid_line_type`: Pass |
+
+- `sql/15_silver_ref_writeoff_reason.sql`: `retail.silver.ref_writeoff_reason`, 207 free-text reasons on stock adjustment lines mapped to nine reason codes (D021).
+- F029: `''` in a Databricks SQL string is two adjacent strings joined, not an escaped quote. Five reason texts lost their apostrophes and stopped matching; one became a duplicate key. Fixed with `\'` in all four scripts and reloaded.
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Shape | 207 texts, 51 tentative | As expected: Pass |
+| Every described line maps (first run) | 0 rows | 5 rows, all with apostrophes: Fail, correctly (F029) |
+| Rows by reason code (first run) | 3,457 | 3,458: the duplicate `cant find` doubled a line: Fail, correctly |
+| Duplicate keys after the fix | 0 rows | 0 rows: Pass |
+| Every described line maps, after the fix | 0 rows | 0 rows: Pass |
+| Rows by reason code, after the fix | not_given 2,689; damage 312 ... donation 11; 3,457 total | All counts match, no unmapped: Pass |
+| Insert `Damaged`; insert code `theft` | Refused | Refused by `normalised_text`; by `valid_reason_code`: Pass |
+| Four Silver tables owned by stewards, eight tag rows | As stated | As stated: Pass |
+
+- Headline for the business owner: 2,788 of 3,457 write-offs (81%) have no usable reason (2,689 with no description, 99 unknown). Recommend a reason-code field at source.
+
+**Learned**
+- Primary keys are informational in Databricks. The conservation check (rows in = rows out) found a duplicate the completeness check could not see; every reference table needs a duplicate-key check.
+- A constraint can compare a value with a cleaned copy of itself (`x = upper(trim(x))`) to guarantee keys are stored in the form the lookup uses.
+- `MIN` and `MAX` on string columns compare text, so `99` sorts above `988`; cast before comparing.
+- `COALESCE(table, rule, 'unknown')` sets a priority order: the reference table first, then the rule, then the fallback.
+
 **Next**
-- Stock-code classification (F012, F016) and write-off reasons (F021), then the rules YAML.
+- Rules YAML and the CLI smoke test (Sun 29 Nov); Silver pipeline (Mon 30 Nov).
