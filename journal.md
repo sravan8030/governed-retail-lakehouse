@@ -224,3 +224,66 @@
 **Next**
 - ABAC trial on the `pii` tag; data protection note.
 - Reference tables in Silver.
+
+## 2026-11-24 (afternoon): ABAC policy on the governed `pii` tag
+
+**Done**
+- `sql/11_governed_value_tags_ABAC.sql`: `pii` made a governed tag with three allowed values; per-column mask on `customer_id` replaced by one ABAC column-mask policy, `mask_pii_pseudonymous`, on schema `retail.bronze` (D017).
+- PII coverage control v2: counts a column as covered by a per-column mask or by a matching mask policy that exempts `pii_readers` (F028). v1 in `06` commented out as superseded.
+
+**Evidence**
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Governed tag, value `test` | Refused | `UC_TAG_POLICY_VALUE_NOT_ALLOWED`: Pass |
+| Policy only, inside `pii_readers` | Real IDs | 17841, 14911, ...: Pass |
+| Policy only, outside `pii_readers` | `*****` | `*****`: Pass |
+| Coverage v2, `country` tagged `quasi_id` | 1 row | 1 row; 0 after `UNSET`: Pass |
+
+**Learned**
+- ABAC policies are visible in `information_schema.abac_policy_definitions`, so coverage can be checked in SQL.
+- `DROP POLICY` has no `IF EXISTS`.
+- When protection changes, detection must change with it: v1 of the coverage control reported a false gap the moment the mask moved to a policy.
+
+## 2026-11-27: interview, data protection note, re-plan
+
+**Done**
+- 7-Eleven GSC first-round interview.
+- `docs/data_protection.md`: what is protected and why, seven controls (preventive, guard, detective), before-and-after evidence, what a pipeline must run as, platform limits, open items.
+- Plan re-dated: three unstarted days moved onto 28-29 Nov; the 17 Dec buffer is used up.
+
+## 2026-11-28: trading calendar reference table
+
+**Done**
+- `sql/12_silver_ref_trading_calendar.sql`: `retail.silver.ref_trading_calendar`, built from the published bank holiday list and business rules, not from the data (D018). Owned by stewards, tagged with business owner and steward, two enforced `CHECK` constraints.
+
+**Evidence**
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Days by reason, 1 Dec 2009 to 9 Dec 2011 | 604 trading; 104 Saturday, 17 bank holiday, 8 shutdown, 6 holiday Sunday; 739 total | As expected, running total 739: Pass |
+| Unparsed invoice dates in Bronze | 0 | 0: Pass |
+| Calendar reconciled to Bronze | 0 rows | 0 rows: Pass (confirms the six holiday Sundays) |
+| Owner and tags | Stewards; `data_owner`, `data_steward` | As expected: Pass |
+| Insert a closed day with no reason | Refused | `DELTA_VIOLATE_CONSTRAINT_WITH_VALUES` on `reason_matches_flag`: Pass |
+
+**Learned**
+- `CHECK` constraints on Delta tables are enforced (preventive); `PRIMARY KEY` is informational only.
+- A window's order goes inside `OVER`. A final `ORDER BY` only sorts the output, and an `ORDER BY` in a CTE is not guaranteed: a running total without one ran without error and came out wrong in the middle rows.
+- `SUM(COUNT(*)) OVER` needs a `GROUP BY` because of the inner aggregate; `SUM(col) OVER` works on detail rows without one.
+
+- `sql/13_silver_ref_country.sql`: `retail.silver.ref_country`, 43 source values mapped to a standard code (D019).
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Shape | 39 ISO, 2 user-assigned, 1 unknown, 1 reserved; 1 domestic | As expected: Pass |
+| Every Bronze value mapped | 0 rows | 0 rows: Pass |
+| Row conservation through the join | 1,067,371 both sides | 1,067,371 = 1,067,371: Pass |
+| Rows by code type | 1,064,836 / 1,718 / 756 / 61 | As expected (99.76% ISO): Pass |
+| Tags on both Silver tables | `data_owner`, `data_steward` each | 4 rows: Pass |
+| Insert code `gbr` | Refused | `DELTA_VIOLATE_CONSTRAINT_WITH_VALUES` on `valid_code`: Pass |
+
+- Learned: an anti join catches missing mappings, but only a row-count comparison catches duplicate ones, because the primary key isn't enforced.
+
+**Next**
+- Stock-code classification (F012, F016) and write-off reasons (F021), then the rules YAML.
