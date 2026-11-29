@@ -319,3 +319,51 @@
 
 **Next**
 - Rules YAML and the CLI smoke test (Sun 29 Nov); Silver pipeline (Mon 30 Nov).
+
+## 2026-11-29: rules file
+
+**Done**
+- `rules/silver_transactions.yaml`: 19 row rules (15 error, 4 warn) and 3 table checks, one or more per CDE, each with dimension, criticality, quarantine reason or flag, and source finding (D022).
+- R18 (source overlap) uses an exact file-name match; `_source_file` values confirmed from Bronze. Rewritten as a pass condition without `NOT`, naming only the file that loses the overlap.
+
+**Evidence**
+
+| Test | Expected | Result |
+| --- | --- | --- |
+| Rows R18 will quarantine | Old file, 1 to 9 Dec 2010 | 22,523 rows, 1 Dec 08:26 to 9 Dec 20:01 |
+| Old-file overlap rows missing from the new file (null-safe join on all columns) | 0 | 0: Pass. R18 drops copies only |
+| Rules file parses | 19 rules, 3 checks | Parses (after fixing an unquoted colon that broke it) |
+
+**Learned**
+- In YAML, a colon followed by a space inside unquoted text starts a new key. A rules file needs a parse check on every change, before any pipeline loads it: the first CI test.
+- In `LIKE`, `_` matches any one character; use exact matches for file names.
+- `try_` functions (`try_cast`, `try_to_timestamp`) return NULL instead of failing the query; compare with the raw value to tell a bad value from a missing one.
+- A precedence rule that drops one source's rows must be tested first: prove every dropped row exists in the source that wins.
+
+## 2026-11-29 (afternoon): CLI and bundle smoke test
+
+**Done**
+- Databricks CLI v1.28.0 installed with winget; `uv` 0.13.10 installed for the bundle build.
+- Scoped personal access token, 7-day life, auto-scope off. First token had `workspace:read` and was refused; replaced with write on `workspace`, `files`, `jobs`, `pipelines` and read on `unity-catalog` (F030).
+- Sample bundle (`default-python`, serverless, catalog `workspace`) in a scratch folder outside the repo: validated, deployed, inspected, destroyed.
+
+**Evidence**
+
+| Step | Expected | Result |
+| --- | --- | --- |
+| `databricks -v` | Version | v1.28.0 (after a PATH refresh): Pass |
+| `current-user me`, `catalogs list` | User; `retail` listed | Both: Pass. Scoped tokens work on Free Edition |
+| `bundle validate` with `workspace:read` | Pass | 403 on `workspace/mkdirs`: Fail, correctly |
+| `bundle validate` with write scopes | Validation OK | Validation OK: Pass |
+| `bundle deploy` | Job and pipeline created | Failed until `uv` installed; then 20 files uploaded, 2 resources created: Pass |
+| Resources in the UI | `[dev]` prefix, schedule paused | As expected: Pass |
+| `bundle destroy` | Both removed, `.bundle` empty | As expected: Pass |
+
+**Learned**
+- Token scopes have read and write levels. Least privilege works: the read-only token was refused at the first write.
+- `bundle validate` is not read-only: it creates the bundle folder in the workspace.
+- A bundle deploy builds locally first, so the deploying machine (and the CI runner) needs the build tools.
+- Bundles turn jobs and pipelines into reviewable code: schedule, compute and code change through a pull request, not the UI.
+
+**Next**
+- Silver pipeline (Mon 30 Nov): `silver.transactions` as a Lakeflow declarative pipeline with expectations generated from the rules file.

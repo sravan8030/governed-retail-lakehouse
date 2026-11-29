@@ -1,0 +1,254 @@
+# rules/silver_transactions.yaml
+# Data quality rules for retail.silver.transactions, one or more per critical data element (definitions.md section 2).
+#
+# This file is tool-neutral on purpose. It is the governed source of the rules; the Silver pipeline
+# expectations and the DQX checks are generated from it, so the rules are written once and reviewed once.
+#
+# How to read a rule
+#   expression   A SQL boolean over the Silver staging row. TRUE = pass.
+#   criticality  error -> the row is quarantined with on_fail as its reason, and does not reach Silver.
+#                warn  -> the row is kept and on_fail is set as a flag. Reported, never silently dropped.
+#   dimension    DAMA dimension the rule measures, for the scorecard.
+#   finding      Profiling evidence the rule comes from (docs/findings.md); decision where one applies.
+#
+# Columns the expressions use (Silver staging, after typing and the reference lookups):
+#   invoice, invoice_type (sale | cancellation | bad_debt | unknown), stock_code (upper(trim())),
+#   line_type (from ref_stock_code or the product rule; NULL if neither, D020), is_stock_adjustment,
+#   quantity INT, price DECIMAL(12,4), invoice_ts TIMESTAMP, customer_id, country_code (from ref_country),
+#   country_code_type, is_trading_day (from ref_trading_calendar), line_value, source_file (Bronze _source_file),
+#   *_raw = the Bronze text, kept so a failed cast can be told apart from a missing value.
+#
+# Run note: the build must run as a member of pii_readers and retail_all_regions (docs/data_protection.md).
+# Otherwise customer_id reads '*****' and R13 fails every row, or the row filter hides countries.
+
+version: 1
+dataset: retail.silver.transactions
+source: retail.bronze.transactions
+owner: retail_data_owners
+steward: retail_data_stewards
+last_reviewed: 2026-11-29
+
+rules:
+
+  # ---------- Invoice number ----------
+  - id: R01
+    name: invoice_format
+    cde: invoice
+    dimension: validity
+    criticality: error
+    expression: "invoice RLIKE '^[CA]?[0-9]{6}$'"
+    on_fail: invalid_invoice
+    finding: F011
+    rationale: The prefix decides whether a line is a sale, a cancellation or a bad-debt adjustment. An unknown format can't be classified.
+
+  # ---------- Stock code and line type ----------
+  - id: R02
+    name: stock_code_classified
+    cde: stock_code
+    dimension: validity
+    criticality: error
+    expression: "line_type IS NOT NULL"
+    on_fail: unknown_stock_code
+    finding: F012, F020, D020
+    rationale: Line type decides what counts as revenue. A code in neither the reference table nor the product scheme is held until a steward classifies it.
+
+  - id: R03
+    name: no_test_records
+    cde: stock_code
+    dimension: accuracy
+    criticality: error
+    expression: "line_type <> 'test'"
+    on_fail: test_record
+    finding: F019
+    rationale: Test products should never reach production data. Each occurrence is also a control gap at source.
+
+  # ---------- Quantity ----------
+  - id: R04
+    name: quantity_is_integer
+    cde: quantity
+    dimension: validity
+    criticality: error
+    expression: "quantity IS NOT NULL OR quantity_raw IS NULL"
+    on_fail: invalid_quantity
+    finding: F009
+    rationale: A value that is present but does not cast to an integer is a format defect, not a missing value.
+
+  - id: R05
+    name: quantity_not_zero
+    cde: quantity
+    dimension: validity
+    criticality: error
+    expression: "quantity <> 0"
+    on_fail: zero_quantity
+    finding: F009
+    rationale: None found in profiling, so any zero is new and needs explaining.
+
+  - id: R06
+    name: quantity_sign_matches_invoice
+    cde: quantity
+    dimension: consistency
+    criticality: error
+    expression: >-
+      line_type <> 'product'
+      OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_adjustment))
+      OR (invoice_type = 'cancellation' AND quantity < 0)
+    on_fail: sign_inconsistent
+    finding: F009, F013
+    rationale: Sales are positive and cancellations negative. A negative product line on a normal invoice is valid only as a stock adjustment. Sign rules apply to product lines only.
+
+  # ---------- Unit price ----------
+  - id: R07
+    name: price_is_numeric
+    cde: price
+    dimension: validity
+    criticality: error
+    expression: "price IS NOT NULL OR price_raw IS NULL"
+    on_fail: invalid_price
+    finding: F010
+    rationale: As R04, for price.
+
+  - id: R08
+    name: price_not_negative
+    cde: price
+    dimension: validity
+    criticality: error
+    expression: "price >= 0 OR line_type = 'bad_debt'"
+    on_fail: negative_price
+    finding: F010
+    rationale: Only bad-debt adjustments carry a negative price. They stay in Silver with line type bad_debt and go to a finance view, not to sales (D020 supersedes the quarantine proposed in F010).
+
+  - id: R09
+    name: free_product_line
+    cde: price
+    dimension: validity
+    criticality: warn
+    expression: "NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND NOT is_stock_adjustment)"
+    on_fail: is_free_item
+    finding: F010
+    rationale: 1,820 product lines at 0. Kept as units shipped, excluded from average-price metrics, pending business confirmation.
+
+  - id: R10
+    name: price_on_one_line
+    cde: price
+    dimension: consistency
+    criticality: warn
+    expression: "NOT (invoice = '507637' AND stock_code = '84016')"
+    on_fail: price_inconsistent
+    finding: F018
+    rationale: The value of a 10,200-unit line sits on a separate 1-unit line at 1,157.15. Kept for revenue, excluded from unit-price metrics. A specific known case; a general rule needs more examples.
+
+  # ---------- Invoice date ----------
+  - id: R11
+    name: invoice_date_parses
+    cde: invoice_date
+    dimension: validity
+    criticality: error
+    expression: "invoice_ts IS NOT NULL"
+    on_fail: invalid_invoice_date
+    finding: F015
+    rationale: Every period figure and the freshness monitor depend on the date. 0 unparsed on 28 Nov, so any failure is new.
+
+  - id: R12
+    name: invoice_date_in_range
+    cde: invoice_date
+    dimension: validity
+    criticality: error
+    expression: "invoice_ts >= TIMESTAMP'2009-12-01 00:00:00' AND invoice_ts < TIMESTAMP'2011-12-10 00:00:00'"
+    on_fail: date_out_of_range
+    finding: F015
+    rationale: The two source extracts cover 1 Dec 2009 to 9 Dec 2011. A date outside that is a parsing or source error. Widen this when new data is loaded.
+
+  - id: R13
+    name: invoice_on_trading_day
+    cde: invoice_date
+    dimension: timeliness
+    criticality: warn
+    expression: "is_trading_day"
+    on_fail: non_trading_day
+    finding: F015, D018
+    rationale: Data on a closed day means the calendar or the date is wrong. Reconciled to 0 on 28 Nov, so any hit is new.
+
+  # ---------- Customer ID ----------
+  - id: R14
+    name: customer_id_format
+    cde: customer_id
+    dimension: validity
+    criticality: error
+    expression: "customer_id IS NULL OR customer_id RLIKE '^[0-9]{5}$'"
+    on_fail: invalid_customer_id
+    finding: F006, P11
+    rationale: Always 5 digits when present. Missing is allowed (guest sales) and flagged has_customer = false, not quarantined (D007).
+
+  # ---------- Country ----------
+  - id: R15
+    name: country_mapped
+    cde: country
+    dimension: validity
+    criticality: error
+    expression: "country_code IS NOT NULL"
+    on_fail: unknown_country
+    finding: F022, D019
+    rationale: A value not in ref_country can't be reported geographically. Held until a steward adds it.
+
+  - id: R16
+    name: country_is_a_country
+    cde: country
+    dimension: validity
+    criticality: warn
+    expression: "country_code_type = 'iso_3166_1'"
+    on_fail: country_not_iso
+    finding: F022, D019
+    rationale: 2,535 rows are a region, a trading bloc or unknown. Kept and counted in totals; flagged so country analysis can exclude them.
+
+  # ---------- Line value ----------
+  - id: R17
+    name: line_value_equals_quantity_times_price
+    cde: line_value
+    dimension: accuracy
+    criticality: error
+    expression: "line_value = quantity * price"
+    on_fail: line_value_mismatch
+    finding: definitions.md section 2
+    rationale: Every revenue figure is built from line value. A mismatch means the derivation is wrong.
+
+  # ---------- Duplicates (whole row) ----------
+  - id: R18
+    name: no_source_overlap
+    cde: all
+    dimension: uniqueness
+    criticality: error
+    expression: "source_file <> 'online_retail_2009_2010.csv' OR invoice_ts < TIMESTAMP'2010-12-01 00:00:00'"
+    on_fail: source_overlap
+    finding: F008
+    rationale: 1 to 9 Dec 2010 is delivered in both extracts. File precedence takes those days from the 2010-2011 file only. File names confirmed from Bronze _source_file on 29 Nov. Exact match, not LIKE, because in LIKE an underscore matches any character. Names only the file that loses the overlap, so a new file passes untouched. A NULL date is caught first by R11.
+
+  - id: R19
+    name: no_duplicate_in_file
+    cde: all
+    dimension: uniqueness
+    criticality: error
+    expression: "copy_number = 1"
+    on_fail: duplicate_in_file
+    finding: F008
+    rationale: Identical lines within one file. The first copy is kept (copy_number from ROW_NUMBER over all source columns). Pending business confirmation that an identical line can't legitimately repeat.
+
+# Checks on the whole table, run after each build. These feed the gate (circuit breaker), not the quarantine.
+dataset_checks:
+
+  - id: T01
+    name: conservation
+    dimension: completeness
+    expression: "bronze_rows = silver_rows + quarantine_rows"
+    rationale: Every Bronze row ends up in exactly one place. Nothing is lost silently.
+
+  - id: T02
+    name: value_reconciles
+    dimension: accuracy
+    expression: "bronze_value = silver_value + quarantine_value"
+    rationale: As T01, for the sum of quantity x price.
+
+  - id: T03
+    name: quarantine_rate
+    dimension: completeness
+    expression: "quarantine_rows / bronze_rows <= 0.05"
+    rationale: About 3.2% is expected on this data (almost all F008 duplicates). Above 5% stops promotion to Gold. Threshold to agree with the data owner.
