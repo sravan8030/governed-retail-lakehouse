@@ -76,6 +76,11 @@ LEFT ANTI JOIN policy_tags p
   AND p.catalog_name = t.catalog_name
   AND (p.schema_name IS NULL OR p.schema_name = t.schema_name)
   AND (p.table_name  IS NULL OR p.table_name  = t.table_name)
+-- v3 (29 Nov): named CTL_PII_COVERAGE, and honours approved exceptions that have not passed their review date
+LEFT ANTI JOIN retail.dq.control_exceptions e
+  ON  e.control_id  = 'CTL_PII_COVERAGE'
+  AND e.object_name = t.schema_name || '.' || t.table_name || '.' || t.column_name
+  AND e.review_by  >= current_date()
 WHERE t.tag_name = 'pii';
 
 --Step 3: negative test. Tag a column with an allowed value that no policy covers:

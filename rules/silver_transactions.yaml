@@ -14,7 +14,8 @@
 # Columns the expressions use (Silver staging, after typing and the reference lookups):
 #   invoice, invoice_type (sale | cancellation | bad_debt | unknown), stock_code (upper(trim())),
 #   line_type (from ref_stock_code or the product rule; NULL if neither, D020), is_stock_adjustment,
-#   quantity INT, price DECIMAL(12,4), invoice_ts TIMESTAMP, customer_id, country_code (from ref_country),
+#   quantity INT, price DECIMAL(12,4), invoice_ts TIMESTAMP, customer_id, customer_key (from the steward-owned key map),
+#   country_code (from ref_country),
 #   country_code_type, is_trading_day (from ref_trading_calendar), line_value, source_file (Bronze _source_file),
 #   *_raw = the Bronze text, kept so a failed cast can be told apart from a missing value.
 #
@@ -178,6 +179,16 @@ rules:
     on_fail: invalid_customer_id
     finding: F006, P11
     rationale: Always 5 digits when present. Missing is allowed (guest sales) and flagged has_customer = false, not quarantined (D007).
+
+  - id: R20
+    name: customer_has_key
+    cde: customer_id
+    dimension: completeness
+    criticality: error
+    expression: "customer_id IS NULL OR customer_key IS NOT NULL"
+    on_fail: unmapped_customer
+    finding: D010
+    rationale: Silver carries a surrogate customer_key, never the raw ID. A customer ID with no key would lose the customer link silently. Refresh the key map (sql/16) before each build.
 
   # ---------- Country ----------
   - id: R15
