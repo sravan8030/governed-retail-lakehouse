@@ -19,6 +19,11 @@ INSERT INTO retail.dq.control_exceptions VALUES
  ('CTL_OWNERSHIP_NO_PERSON', 'gold.daily_other_lines',      'Same as gold.dim_date', 'retail_data_stewards', current_date(), date_add(current_date(), 30));
 -- Then rerun CTL_OWNERSHIP_NO_PERSON (sql/07): expect 0 rows
 
+--Clean up the test leftovers. Check Jobs & Pipelines. If the test pipeline is still there, delete it. If it's already gone, drop the tables directly
+DROP MATERIALIZED VIEW IF EXISTS retail.silver.zz_smoke_country;
+DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_count;
+DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_bronze;
+
 --Step 3: evidence
 -- G1. Every pound in Silver lands in Gold (target: difference 0).
 -- Stock movements are priced at 0, so they carry no value.
@@ -67,7 +72,18 @@ SELECT is_account_group_member('retail_all_regions') AS all_regions,
        COUNT(DISTINCT country) AS countries, SUM(net_sales) AS net_sales
 FROM retail.gold.daily_sales;
 
---Step 4 (only when G1 to G7 pass): tags, then certification of the reporting product
+-- G8. Pipeline internals in gold cannot be read around the row filter. Analysts have SELECT on the gold schema, and the
+-- Gold pipeline creates backing tables there. List them (as yourself), then, as an analyst only (same test as G7),
+-- query one directly. Expect a permission error. If it returns rows, revoke the schema-level SELECT and grant
+-- SELECT on the five Gold tables individually instead.
+SELECT table_name, table_type
+FROM retail.information_schema.tables
+WHERE table_schema = 'gold'
+  AND (startswith(table_name, '__materialization_mat_') OR startswith(table_name, 'event_log_'));
+-- As an analyst only, with one name from the list above:
+-- SELECT COUNT(DISTINCT country) FROM retail.gold.<__materialization_mat_..._daily_sales_1>;
+
+--Step 4 (only when G1 to G8 pass): tags, then certification of the reporting product
 ALTER MATERIALIZED VIEW retail.gold.dim_date          SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.dim_country       SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.fact_sales        SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');

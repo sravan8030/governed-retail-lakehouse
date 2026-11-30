@@ -72,11 +72,36 @@ WITH person_owned AS (
   FROM retail.information_schema.tables
   WHERE table_owner LIKE '%@%'
 )
-SELECT p.*
-FROM person_owned p
+-- v2 (30 Nov): pipeline internals are reported separately, not as violations; exceptions expire at their review date.
+-- Internals are the backing tables (__materialization_mat_<pipeline id>_...) and event logs (event_log_<pipeline id>)
+-- that a pipeline creates and owns. startswith() is used rather than LIKE, because _ is a LIKE wildcard.
+, classified AS (
+  SELECT p.*,
+         CASE WHEN startswith(split_part(p.object_name, '.', 2), '__materialization_mat_')
+                OR startswith(split_part(p.object_name, '.', 2), 'event_log_')
+              THEN 'pipeline_internal' ELSE 'object' END AS object_class
+  FROM person_owned p
+)
+SELECT c.*
+FROM classified c
 LEFT ANTI JOIN retail.dq.control_exceptions e
   ON  e.control_id  = 'CTL_OWNERSHIP_NO_PERSON'
-  AND e.object_name = p.object_name;
+  AND e.object_name = c.object_name
+  AND e.review_by  >= current_date()
+WHERE c.object_class = 'object';
+
+-- Companion view of pipeline internals (no target; for visibility). The pipeline id in each name should belong to a
+-- pipeline that still exists; an id with no pipeline is a leftover to clean up.
+WITH person_owned AS (
+  SELECT table_schema || '.' || table_name AS object_name, table_owner AS owner
+  FROM retail.information_schema.tables
+  WHERE table_owner LIKE '%@%'
+)
+SELECT split_part(object_name, '.', 1) AS schema_name, object_name, owner
+FROM person_owned
+WHERE startswith(split_part(object_name, '.', 2), '__materialization_mat_')
+   OR startswith(split_part(object_name, '.', 2), 'event_log_')
+ORDER BY object_name;
 
 --Step 4: business ownership tags.
 ALTER CATALOG retail SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
