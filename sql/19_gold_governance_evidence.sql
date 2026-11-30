@@ -24,6 +24,7 @@ DROP MATERIALIZED VIEW IF EXISTS retail.silver.zz_smoke_country;
 DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_count;
 DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_bronze;
 
+
 --Step 3: evidence
 -- G1. Every pound in Silver lands in Gold (target: difference 0).
 -- Stock movements are priced at 0, so they carry no value.
