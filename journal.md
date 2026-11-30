@@ -367,3 +367,45 @@
 
 **Next**
 - Silver pipeline (Mon 30 Nov): `silver.transactions` as a Lakeflow declarative pipeline with expectations generated from the rules file.
+
+## 2026-11-29 (evening) to 2026-11-30: Silver pipeline
+
+**Done**
+- `sql/16_governance_customer_key_map.sql`: steward-owned map from customer ID to a random surrogate key, readable by `pii_readers` only. Silver and quarantine carry `customer_key` only: minimise rather than mask (D010, closes O3). R20 added to the rules file.
+- `pgms/generate_silver_pipeline.py`: validates the rules file and writes `pipelines/silver_transactions.sql`. Every rule becomes an expectation; error rules become quarantine reasons, warn rules flag columns. NULL counts as a failure.
+- Test pipeline first, to separate four unknowns (F031). All passed.
+- `silver_transactions` pipeline: Bronze to staged, checked, then `retail.silver.transactions` or `retail.dq.transactions_quarantine`.
+- `CTL_PII_COVERAGE` (v3 in `sql/11`) now honours approved exceptions that are within their review date; exception recorded for the key map's `customer_id`.
+- D023: stock movements in both directions; free items need a customer. Reason table renamed `ref_stock_movement_reason` (`sql/18`), `found` added.
+- `sql/17_silver_evidence.sql`: evidence to rerun after every build.
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Key map: every customer has one key; rerun inserts nothing | 0 rows; 0 inserted | 5,942 keys; rerun 0 inserted: Pass |
+| Coverage control before and after the exception | 1 row, then 0 | 1, then 0: Pass |
+| Generator on the PC | Byte-identical output | Identical: Pass |
+| E1 conservation | Bronze = Silver + quarantine | 1,067,371 = 1,033,019 + 34,352: Pass |
+| E2 value | Difference 0 | 0.0000: Pass |
+| E3 quarantine rate | 5% or less | 3.22%: Pass |
+| Silver against profiling | 1,033,036 distinct lines - 17 test lines | 1,033,019: exact |
+| Quarantine against profiling | 34,335 copies + 17 test lines | 34,352: exact |
+| Reason overlap | 321 rows fail both duplicate rules | 34,673 reasons on 34,352 rows: the 321 are in-file duplicates inside the overlap days |
+| E5 duplicates left in Silver; E6 raw IDs in outputs | 0; 0 | 0; 0: Pass |
+| E7 after D023 | free items 61; stock out 3,393 | 61; out 3,393; in 2,550: Pass |
+| E1 to E3 after D023 | Unchanged | Unchanged: Pass |
+
+- Stock movements: 96% of stock-in lines and 80% of stock-out lines have no usable reason (not given, unmapped or unknown). The reason gap now covers both directions.
+- Line types: product lines carry 18.93M of value; fees, bad debt, manual, discount and sample lines are net negative. Gold must define which lines count as sales.
+
+**Learned**
+- Test the unknowns in a throwaway pipeline before the real build, so one error points to one cause.
+- A pipeline inherits its run-as identity's row filter and mask. Result 4 of the test pipeline would have been a silent failure in production.
+- A temporary view feeding two outputs is computed twice; its expectation metrics double (F031).
+- An exception should expire: the control checks `review_by >= current_date()`.
+- Two copies of a script drift: the Databricks copy of the evidence script still used a renamed column. Git folders next.
+
+**Next**
+- Git folder in the workspace; pipeline reads its source from it.
+- Gold part 1 (Tue 1 Dec): `fact_sales`, `dim_date`, `dim_country`; the sales definition by line type.

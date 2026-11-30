@@ -13,7 +13,7 @@
 #
 # Columns the expressions use (Silver staging, after typing and the reference lookups):
 #   invoice, invoice_type (sale | cancellation | bad_debt | unknown), stock_code (upper(trim())),
-#   line_type (from ref_stock_code or the product rule; NULL if neither, D020), is_stock_adjustment,
+#   line_type (from ref_stock_code or the product rule; NULL if neither, D020), is_stock_movement (D023), has_customer,
 #   quantity INT, price DECIMAL(12,4), invoice_ts TIMESTAMP, customer_id, customer_key (from the steward-owned key map),
 #   country_code (from ref_country),
 #   country_code_type, is_trading_day (from ref_trading_calendar), line_value, source_file (Bronze _source_file),
@@ -27,7 +27,7 @@ dataset: retail.silver.transactions
 source: retail.bronze.transactions
 owner: retail_data_owners
 steward: retail_data_stewards
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 
 rules:
 
@@ -91,11 +91,11 @@ rules:
     criticality: error
     expression: >-
       line_type <> 'product'
-      OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_adjustment))
+      OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_movement))
       OR (invoice_type = 'cancellation' AND quantity < 0)
     on_fail: sign_inconsistent
     finding: F009, F013
-    rationale: Sales are positive and cancellations negative. A negative product line on a normal invoice is valid only as a stock adjustment. Sign rules apply to product lines only.
+    rationale: Sales are positive and cancellations negative. A negative product line on a normal invoice is valid only as a stock movement (D023). Sign rules apply to product lines only.
 
   # ---------- Unit price ----------
   - id: R07
@@ -123,11 +123,10 @@ rules:
     cde: price
     dimension: validity
     criticality: warn
-    expression: "NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND NOT is_stock_adjustment)"
+    expression: "NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND has_customer)"
     on_fail: is_free_item
-    finding: F010
-    rationale: 1,820 product lines at 0. Kept as units shipped, excluded from average-price metrics, pending business confirmation.
-
+    finding: F010, D023
+    rationale: A product given to a known customer at no charge. Kept as units shipped, excluded from average-price metrics. Lines at 0 with no customer are stock movements, not free items (D023).
   - id: R10
     name: price_on_one_line
     cde: price

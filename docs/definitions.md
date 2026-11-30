@@ -8,11 +8,11 @@ Status: **reviewed 2026-11-11**. Definitions are taken from profiling evidence (
 | --- | --- | --- | --- |
 | Invoice | One customer transaction, identified by a 6-digit number. A prefix of `C` marks a cancellation; `A` marks a bad-debt adjustment | `invoice` | F011 |
 | Invoice line | One row of an invoice: one stock code, a quantity and a unit price. The Silver grain is one invoice line after exact duplicates are removed | Source row | F008 |
-| Line type | What an invoice line represents: `product`, `postage`, `fee`, `discount`, `manual`, `adjustment` (financial, with a price), `bad_debt`, `sample`, `voucher`, `test` or `stock_adjustment`. Codes outside the standard product scheme are classified only by the stock-code reference list; codes in the standard scheme (`^[0-9]{5}[A-Z]{0,2}$` after `upper(trim())`) are products by rule; any other code is quarantined. `stock_adjustment` is derived from the row, not the code (D020) | `stock_code` + reference list | F012, F013, F016, F019, F020 |
+| Line type | What an invoice line represents: `product`, `postage`, `fee`, `discount`, `manual`, `adjustment` (financial, with a price), `bad_debt`, `sample`, `voucher`, `test` or `stock_movement`. Codes outside the standard product scheme are classified only by the stock-code reference list; codes in the standard scheme (`^[0-9]{5}[A-Z]{0,2}$` after `upper(trim())`) are products by rule; any other code is quarantined. `stock_movement` is derived from the row, not the code (D020, D023) | `stock_code` + reference list | F012, F013, F016, F019, F020 |
 | Product sale | An invoice line with line type `product` on a normal (not `C`, not `A`) invoice, with quantity > 0 and price > 0 | Derived | F009, F010 |
 | Cancellation | An invoice line on a `C` invoice. Quantity is negative. It reverses all or part of an earlier sale | `invoice`, `quantity` | F009, F011, F013 |
-| Free item | A product line with price 0 on a normal invoice. Counts as units shipped, not as revenue | `price` | F010 |
-| Stock adjustment | A negative-quantity line on a normal invoice, with price 0 and no customer. A warehouse write-off, not a customer transaction. Its reason code comes from the write-off reason reference table; no description gives `not_given`, unlisted text gives `unmapped` (D021) | Derived | F013, F021 |
+| Free item | A product line with price 0 on a normal invoice, with a customer. Counts as units shipped, not as revenue (D023) | `price`, `customer_id` | F010 |
+| Stock movement | A line on a normal invoice with price 0 and no customer, of either sign: a stock change, not a customer transaction. Negative = out (write-off: damage, loss, transfer); positive = in (found, counted, received). Reason code from the stock-movement reason table; no description gives `not_given`, unlisted text (including a bare product name) gives `unmapped`. Excluded from sales metrics in both directions (D021, D023) | Derived | F007, F013, F021 |
 | Line value | `quantity × price`, in GBP. Negative on cancellations | Derived | |
 | Gross product sales | Sum of line value over product sales | Derived | |
 | Net product sales | Gross product sales plus line value of product-line cancellations (which are negative) | Derived | *Open:* do discount (`D`) lines reduce net sales? Is postage revenue reported separately? |
@@ -45,7 +45,7 @@ A field is critical if an error in it changes revenue, customer counts or a regu
 | Stock-code classification | Codes outside the standard product scheme and their line type: `retail.silver.ref_stock_code` | Products and non-products share code patterns and lengths | F012, F016, P11 |
 | Country | Source value → ISO code, region flag: `retail.silver.ref_country` | Free-text values, placeholders, regions | F022 |
 | Trading calendar | Non-trading days: `retail.silver.ref_trading_calendar` | One-off and substitute holidays can't be calculated | F015 |
-| Write-off reason | Free-text reason → controlled reason code: `retail.silver.ref_writeoff_reason` | Reasons typed with inconsistent spelling | F021 |
+| Stock-movement reason | Free-text reason → controlled reason code: `retail.silver.ref_stock_movement_reason` (renamed from `ref_writeoff_reason`, D023) | Reasons typed with inconsistent spelling | F021 |
 
 ## 4. Open questions for the business owner
 

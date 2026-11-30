@@ -123,19 +123,21 @@ typed AS (
 SELECT t.*,
        coalesce(rs.line_type,
                 CASE WHEN t.stock_code RLIKE '^[0-9]{{5}}[A-Z]{{0,2}}$' THEN 'product' END) AS line_type,
-       (t.invoice_type = 'sale' AND t.quantity < 0 AND t.price = 0 AND t.customer_id IS NULL) AS is_stock_adjustment,
+       (t.invoice_type = 'sale' AND t.price = 0 AND t.customer_id IS NULL) AS is_stock_movement,
+       CASE WHEN t.invoice_type = 'sale' AND t.price = 0 AND t.customer_id IS NULL
+            THEN CASE WHEN t.quantity < 0 THEN 'out' WHEN t.quantity > 0 THEN 'in' END END AS stock_direction,
        t.customer_id IS NOT NULL                                     AS has_customer,
        ck.customer_key,
        rc.country_code,
        rc.code_type                                                  AS country_code_type,
        rc.is_domestic,
        cal.is_trading_day,
-       rw.reason_code                                                AS writeoff_reason_lookup
+       rw.reason_code                                                AS movement_reason_lookup
 FROM typed t
 LEFT JOIN retail.silver.ref_stock_code       rs  ON rs.stock_code     = t.stock_code
 LEFT JOIN retail.silver.ref_country          rc  ON rc.source_country = t.country
 LEFT JOIN retail.silver.ref_trading_calendar cal ON cal.business_date = t.business_date
-LEFT JOIN retail.silver.ref_writeoff_reason  rw  ON rw.reason_text    = lower(t.description)
+LEFT JOIN retail.silver.ref_stock_movement_reason rw ON rw.reason_text = lower(t.description)
 LEFT JOIN retail.governance.customer_key_map ck  ON ck.customer_id    = t.customer_id;
 
 -- 2. Checked: every rule as an expectation (pass and fail counts go to the event log),
@@ -148,10 +150,10 @@ SELECT s.*,
 {reasons}
        ), x -> x IS NOT NULL)                                        AS quarantine_reasons,
 {flags},
-       CASE WHEN s.is_stock_adjustment
-            THEN coalesce(s.writeoff_reason_lookup,
+       CASE WHEN s.is_stock_movement
+            THEN coalesce(s.movement_reason_lookup,
                           CASE WHEN s.description IS NULL THEN 'not_given' ELSE 'unmapped' END)
-       END                                                           AS writeoff_reason_code
+       END                                                           AS movement_reason_code
 FROM transactions_staged s;
 
 -- 3. Silver: rows that passed every error rule. No raw customer ID (customer_key only).
@@ -173,8 +175,9 @@ AS SELECT
   country,
   country_code,
   is_domestic,
-  is_stock_adjustment,
-  writeoff_reason_code{flag_cols},
+  is_stock_movement,
+  stock_direction,
+  movement_reason_code{flag_cols},
   source_file
 FROM transactions_checked
 WHERE size(quarantine_reasons) = 0;

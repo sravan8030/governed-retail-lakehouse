@@ -14,7 +14,7 @@
 --   R06  error  sign_inconsistent      consistency  F009, F013
 --   R07  error  invalid_price          validity     F010
 --   R08  error  negative_price         validity     F010
---   R09  warn   is_free_item           validity     F010
+--   R09  warn   is_free_item           validity     F010, D023
 --   R10  warn   price_inconsistent     consistency  F018
 --   R11  error  invalid_invoice_date   validity     F015
 --   R12  error  date_out_of_range      validity     F015
@@ -61,19 +61,21 @@ typed AS (
 SELECT t.*,
        coalesce(rs.line_type,
                 CASE WHEN t.stock_code RLIKE '^[0-9]{5}[A-Z]{0,2}$' THEN 'product' END) AS line_type,
-       (t.invoice_type = 'sale' AND t.quantity < 0 AND t.price = 0 AND t.customer_id IS NULL) AS is_stock_adjustment,
+       (t.invoice_type = 'sale' AND t.price = 0 AND t.customer_id IS NULL) AS is_stock_movement,
+       CASE WHEN t.invoice_type = 'sale' AND t.price = 0 AND t.customer_id IS NULL
+            THEN CASE WHEN t.quantity < 0 THEN 'out' WHEN t.quantity > 0 THEN 'in' END END AS stock_direction,
        t.customer_id IS NOT NULL                                     AS has_customer,
        ck.customer_key,
        rc.country_code,
        rc.code_type                                                  AS country_code_type,
        rc.is_domestic,
        cal.is_trading_day,
-       rw.reason_code                                                AS writeoff_reason_lookup
+       rw.reason_code                                                AS movement_reason_lookup
 FROM typed t
 LEFT JOIN retail.silver.ref_stock_code       rs  ON rs.stock_code     = t.stock_code
 LEFT JOIN retail.silver.ref_country          rc  ON rc.source_country = t.country
 LEFT JOIN retail.silver.ref_trading_calendar cal ON cal.business_date = t.business_date
-LEFT JOIN retail.silver.ref_writeoff_reason  rw  ON rw.reason_text    = lower(t.description)
+LEFT JOIN retail.silver.ref_stock_movement_reason rw ON rw.reason_text = lower(t.description)
 LEFT JOIN retail.governance.customer_key_map ck  ON ck.customer_id    = t.customer_id;
 
 -- 2. Checked: every rule as an expectation (pass and fail counts go to the event log),
@@ -84,10 +86,10 @@ CREATE TEMPORARY VIEW transactions_checked (
   CONSTRAINT r03_no_test_records EXPECT (coalesce((line_type <> 'test'), false)),
   CONSTRAINT r04_quantity_is_integer EXPECT (coalesce((quantity IS NOT NULL OR quantity_raw IS NULL), false)),
   CONSTRAINT r05_quantity_not_zero EXPECT (coalesce((quantity <> 0), false)),
-  CONSTRAINT r06_quantity_sign_matches_invoice EXPECT (coalesce((line_type <> 'product' OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_adjustment)) OR (invoice_type = 'cancellation' AND quantity < 0)), false)),
+  CONSTRAINT r06_quantity_sign_matches_invoice EXPECT (coalesce((line_type <> 'product' OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_movement)) OR (invoice_type = 'cancellation' AND quantity < 0)), false)),
   CONSTRAINT r07_price_is_numeric EXPECT (coalesce((price IS NOT NULL OR price_raw IS NULL), false)),
   CONSTRAINT r08_price_not_negative EXPECT (coalesce((price >= 0 OR line_type = 'bad_debt'), false)),
-  CONSTRAINT r09_free_product_line EXPECT (coalesce((NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND NOT is_stock_adjustment)), false)),
+  CONSTRAINT r09_free_product_line EXPECT (coalesce((NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND has_customer)), false)),
   CONSTRAINT r10_price_on_one_line EXPECT (coalesce((NOT (invoice = '507637' AND stock_code = '84016')), false)),
   CONSTRAINT r11_invoice_date_parses EXPECT (coalesce((invoice_ts IS NOT NULL), false)),
   CONSTRAINT r12_invoice_date_in_range EXPECT (coalesce((invoice_ts >= TIMESTAMP'2009-12-01 00:00:00' AND invoice_ts < TIMESTAMP'2011-12-10 00:00:00'), false)),
@@ -107,7 +109,7 @@ SELECT s.*,
       CASE WHEN NOT coalesce((line_type <> 'test'), false) THEN 'test_record' END,
       CASE WHEN NOT coalesce((quantity IS NOT NULL OR quantity_raw IS NULL), false) THEN 'invalid_quantity' END,
       CASE WHEN NOT coalesce((quantity <> 0), false) THEN 'zero_quantity' END,
-      CASE WHEN NOT coalesce((line_type <> 'product' OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_adjustment)) OR (invoice_type = 'cancellation' AND quantity < 0)), false) THEN 'sign_inconsistent' END,
+      CASE WHEN NOT coalesce((line_type <> 'product' OR (invoice_type = 'sale' AND (quantity > 0 OR is_stock_movement)) OR (invoice_type = 'cancellation' AND quantity < 0)), false) THEN 'sign_inconsistent' END,
       CASE WHEN NOT coalesce((price IS NOT NULL OR price_raw IS NULL), false) THEN 'invalid_price' END,
       CASE WHEN NOT coalesce((price >= 0 OR line_type = 'bad_debt'), false) THEN 'negative_price' END,
       CASE WHEN NOT coalesce((invoice_ts IS NOT NULL), false) THEN 'invalid_invoice_date' END,
@@ -119,14 +121,14 @@ SELECT s.*,
       CASE WHEN NOT coalesce((source_file <> 'online_retail_2009_2010.csv' OR invoice_ts < TIMESTAMP'2010-12-01 00:00:00'), false) THEN 'source_overlap' END,
       CASE WHEN NOT coalesce((copy_number = 1), false) THEN 'duplicate_in_file' END
        ), x -> x IS NOT NULL)                                        AS quarantine_reasons,
-    NOT coalesce((NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND NOT is_stock_adjustment)), false) AS is_free_item,
+    NOT coalesce((NOT (line_type = 'product' AND invoice_type = 'sale' AND price = 0 AND has_customer)), false) AS is_free_item,
     NOT coalesce((NOT (invoice = '507637' AND stock_code = '84016')), false) AS price_inconsistent,
     NOT coalesce((is_trading_day), false) AS non_trading_day,
     NOT coalesce((country_code_type = 'iso_3166_1'), false) AS country_not_iso,
-       CASE WHEN s.is_stock_adjustment
-            THEN coalesce(s.writeoff_reason_lookup,
+       CASE WHEN s.is_stock_movement
+            THEN coalesce(s.movement_reason_lookup,
                           CASE WHEN s.description IS NULL THEN 'not_given' ELSE 'unmapped' END)
-       END                                                           AS writeoff_reason_code
+       END                                                           AS movement_reason_code
 FROM transactions_staged s;
 
 -- 3. Silver: rows that passed every error rule. No raw customer ID (customer_key only).
@@ -148,8 +150,9 @@ AS SELECT
   country,
   country_code,
   is_domestic,
-  is_stock_adjustment,
-  writeoff_reason_code,
+  is_stock_movement,
+  stock_direction,
+  movement_reason_code,
   is_free_item,
   price_inconsistent,
   non_trading_day,
