@@ -20,9 +20,9 @@ INSERT INTO retail.dq.control_exceptions VALUES
 -- Then rerun CTL_OWNERSHIP_NO_PERSON (sql/07): expect 0 rows
 
 --Clean up the test leftovers. Check Jobs & Pipelines. If the test pipeline is still there, delete it. If it's already gone, drop the tables directly
-DROP MATERIALIZED VIEW IF EXISTS retail.silver.zz_smoke_country;
-DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_count;
-DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_bronze;
+--DROP MATERIALIZED VIEW IF EXISTS retail.silver.zz_smoke_country;
+--DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_count;
+--DROP MATERIALIZED VIEW IF EXISTS retail.dq.zz_smoke_bronze;
 
 
 --Step 3: evidence
