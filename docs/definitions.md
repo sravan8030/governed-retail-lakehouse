@@ -14,8 +14,12 @@ Status: **reviewed 2026-11-11**. Definitions are taken from profiling evidence (
 | Free item | A product line with price 0 on a normal invoice, with a customer. Counts as units shipped, not as revenue (D023) | `price`, `customer_id` | F010 |
 | Stock movement | A line on a normal invoice with price 0 and no customer, of either sign: a stock change, not a customer transaction. Negative = out (write-off: damage, loss, transfer); positive = in (found, counted, received). Reason code from the stock-movement reason table; no description gives `not_given`, unlisted text (including a bare product name) gives `unmapped`. Excluded from sales metrics in both directions (D021, D023) | Derived | F007, F013, F021 |
 | Line value | `quantity × price`, in GBP. Negative on cancellations | Derived | |
-| Gross product sales | Sum of line value over product sales | Derived | |
-| Net product sales | Gross product sales plus line value of product-line cancellations (which are negative) | Derived | *Open:* do discount (`D`) lines reduce net sales? Is postage revenue reported separately? |
+| Gross product sales | Line value of product lines on sale invoices. Stock movements excluded; free items count as 0 (D024) | Derived | |
+| Returns | Line value of product lines on cancellation invoices (negative) (D024) | Derived | |
+| Discounts | Line value of discount (`D`) lines, on any invoice type (negative on sales, positive on their cancellations) (D024) | Derived | |
+| Net sales | Gross product sales + returns + discounts. The headline sales figure (D024) | Derived | |
+| Shipping income | Line value of postage and carriage lines. Revenue, reported separately from net sales (D024) | Derived | |
+| Other lines | Fees, bad debt, financial adjustments, manual, samples and vouchers: reported in their own measures, never in sales. Manual lines are pending a business definition (D024) | Derived | F016 |
 | Customer | A business customer identified by a 5-digit `customer_id`. Lines with no ID are kept and flagged; they are not one "unknown customer" | `customer_id` | F006 |
 | Transaction country | The country recorded on the invoice line. The only country used for geographic reporting | `country` + country reference table | F022, F023 |
 | Customer country | The transaction country on the customer's most recent invoice. Descriptive only | Derived | F023 *Open:* 13 conflicting IDs |
@@ -36,7 +40,7 @@ A field is critical if an error in it changes revenue, customer counts or a regu
 | Customer ID | `customer_id` | STRING | Customer counts, retention, customer value | 5 digits when present; missing allowed and flagged `has_customer = false` | F006, F023 |
 | Country | `country` | STRING (ISO 3166 alpha-2) | Geographic revenue | Mapped through the country reference table; unmapped → quarantine | F022, F023 |
 | Line type | Derived | STRING | Separates revenue from postage, fees and adjustments | Every line gets exactly one value from the allowed list | F016 |
-| Line value | Derived | DECIMAL(14,4) | Every revenue figure | Equals `quantity × price`; reconciles to Bronze totals | |
+| Line value | Derived | DECIMAL(18,4) | Every revenue figure | Equals `quantity × price`; reconciles to Bronze totals | |
 
 ## 3. Reference data needed
 
@@ -49,8 +53,9 @@ A field is critical if an error in it changes revenue, customer counts or a regu
 
 ## 4. Open questions for the business owner
 
-1. Do discount lines reduce net product sales, or are they reported separately?
-2. Is postage reported as revenue, and if so on its own line?
+1. ~~Do discount lines reduce net product sales?~~ Yes: inside net sales (D024).
+2. ~~Is postage revenue?~~ Yes, as shipping income, outside net sales (D024).
+6. What are `manual` lines (1,392 in Silver, net −£83,311)? Price corrections that belong in sales, or something else? Excluded from sales until answered (D024).
 3. For the 13 customers with two countries: one customer with several sites, or several customers sharing an ID? (F023)
 4. Is the Christmas shutdown (24–31 Dec) a standing rule? (F015)
 5. Should test records (TEST001, TEST002) be removed at source? (F019)
