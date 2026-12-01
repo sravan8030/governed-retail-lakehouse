@@ -1,4 +1,4 @@
--- pipelines/gold_sales.sql
+-- pipelines/gold/gold_sales.sql
 -- Gold, part 1: a star schema for sales (D024). Hand-written, not generated: Gold applies business definitions,
 -- not data quality rules. Reads only from Silver and the Silver reference tables.
 -- Pipeline settings: serverless; default catalog retail, default schema gold; run after silver_transactions.

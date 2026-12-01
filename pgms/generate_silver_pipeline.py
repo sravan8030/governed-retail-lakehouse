@@ -3,7 +3,7 @@
     python pgms/generate_silver_pipeline.py
 
 Reads  rules/silver_transactions.yaml
-Writes pipelines/silver_transactions.sql
+Writes pipelines/silver/silver_transactions.sql
 
 The rules file is the single source of the data quality rules. This script
 1. validates it (required fields, unique ids and outcomes, allowed values) and stops on any problem;
@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES = ROOT / "rules" / "silver_transactions.yaml"
-OUT = ROOT / "pipelines" / "silver_transactions.sql"
+OUT = ROOT / "pipelines" / "silver" / "silver_transactions.sql"
 
 REQUIRED = ["id", "name", "cde", "dimension", "criticality", "expression", "on_fail", "finding", "rationale"]
 CRITICALITY = {"error", "warn"}
@@ -79,7 +79,7 @@ def generate(doc):
         f"--   {r['id']}  {r['criticality']:<5}  {r['on_fail']:<22} {r['dimension']:<12} {r['finding']}" for r in rules
     )
 
-    return f"""-- pipelines/silver_transactions.sql
+    return f"""-- pipelines/silver/silver_transactions.sql
 -- GENERATED from rules/silver_transactions.yaml by pgms/generate_silver_pipeline.py. Do not edit by hand.
 -- Lakeflow declarative pipeline: Bronze -> staged (typed, classified) -> checked -> Silver or quarantine.
 -- Pipeline settings: serverless; default catalog retail, default schema silver.

@@ -1,4 +1,4 @@
--- pipelines/silver_transactions.sql
+-- pipelines/silver/silver_transactions.sql
 -- GENERATED from rules/silver_transactions.yaml by pgms/generate_silver_pipeline.py. Do not edit by hand.
 -- Lakeflow declarative pipeline: Bronze -> staged (typed, classified) -> checked -> Silver or quarantine.
 -- Pipeline settings: serverless; default catalog retail, default schema silver.
