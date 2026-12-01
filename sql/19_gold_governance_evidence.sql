@@ -34,6 +34,15 @@ FROM (SELECT SUM(line_value) AS silver_value FROM retail.silver.transactions) s,
      (SELECT SUM(line_value) AS fact_value   FROM retail.gold.fact_sales) f,
      (SELECT SUM(line_value) AS other_value  FROM retail.gold.daily_other_lines) o;
 
+-- G1b. Every Silver line lands in Gold (target: unaccounted 0). G1 cannot see stock movements, priced at 0.
+-- 1 Dec 2026: 1,033,019 = 1,025,277 fact + 1,799 other + 5,943 stock movements (3,393 out + 2,550 in, D023).
+SELECT s.n AS silver_lines, f.n AS fact_lines, o.n AS other_lines, m.n AS stock_movements,
+       s.n - f.n - o.n - m.n AS unaccounted
+FROM (SELECT COUNT(*) AS n FROM retail.silver.transactions) s,
+     (SELECT COUNT(*) AS n FROM retail.gold.fact_sales) f,
+     (SELECT SUM(lines) AS n FROM retail.gold.daily_other_lines) o,
+     (SELECT COUNT(*) AS n FROM retail.silver.transactions WHERE is_stock_movement) m;
+
 -- G2. Inside the fact, the measures account for every line value (target: difference 0)
 SELECT SUM(line_value) AS fact_value,
        SUM(net_sales) + SUM(shipping_income) AS net_plus_shipping,
