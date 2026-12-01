@@ -98,5 +98,8 @@ ALTER MATERIALIZED VIEW retail.gold.dim_date          SET TAGS ('data_owner' = '
 ALTER MATERIALIZED VIEW retail.gold.dim_country       SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.fact_sales        SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.daily_other_lines SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
-ALTER MATERIALIZED VIEW retail.gold.daily_sales       SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards', 'certified' = 'true');
+ALTER MATERIALIZED VIEW retail.gold.daily_sales       SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
+-- Certification is held (1 Dec 2026): G7 could not be proven as a true analyst, because the tester is also the
+-- pipeline owner (F032). Certify only after G7 passes under a non-personal pipeline owner (plan, 16 Dec):
+-- ALTER MATERIALIZED VIEW retail.gold.daily_sales SET TAGS ('certified' = 'true');
 -- Then rerun CTL_TAG_VOCABULARY (sql/08): expect 0 rows

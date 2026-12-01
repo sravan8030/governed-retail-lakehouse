@@ -409,3 +409,46 @@
 **Next**
 - Git folder in the workspace; pipeline reads its source from it.
 - Gold part 1 (Tue 1 Dec): `fact_sales`, `dim_date`, `dim_country`; the sales definition by line type.
+
+## 2026-12-01: Gold part 1, and access to it
+
+**Done**
+- Git folder reset to match GitHub (no real merge in progress; the banner was UI state).
+- One folder per pipeline (D026): `pipelines/silver/`, `pipelines/gold/`. Generator output path updated; regenerated Silver differs only in its header line. Silver repointed and rerun: E1 unchanged.
+- `gold_sales` pipeline created (`cf9456d2...`): root `pipelines/gold`, catalog `retail`, schema `gold`. Validate-only run first, then the build.
+- Analyst access to Gold moved from a schema-level `SELECT` to named grants (D025, sql/20). Analysts keep `BROWSE` for discovery.
+- Incident: Gold dropped by leftover `DROP`s in a scratch tab, found in Query History and rebuilt (F033).
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Validate-only run | 0 errors | 0 errors, 0 warnings: Pass |
+| Build | 5 outputs | dim_date 761; dim_country 43; fact_sales 1,025,277; daily_sales 3.2K; daily_other_lines 714: Pass |
+| G1 value | Silver = fact + other lines | 18,855,330.198 = 19,347,929.947 - 492,599.749; difference 0: Pass |
+| G1b lines | Silver = fact + other + stock movements | 1,033,019 = 1,025,277 + 1,799 + 5,943; 0 unaccounted: Pass |
+| G2 | line value = net sales + shipping | 19,347,929.947 both ways: Pass |
+| G3 | daily = fact | 0 / 0 / 0: Pass |
+| G4 headline | Net = gross + returns + discounts | 19,643,861.64 - 716,462.57 - 12,879.63 = 18,914,519.44; shipping 433,410.51: Pass |
+| G5 | Clean joins, unique keys | 0 rows each: Pass |
+| G6 | Row filter on 3 tables | 3: Pass |
+| G7 as all regions | 43 countries | 43; net 18,914,519.44: Pass |
+| G7 as analyst | United Kingdom only | Owner authorization error: fails closed, positive test open (F032) |
+| G8 / sql/20 | Analysts reach no internals | Before: SELECT inherited on 6 internals. After: 0, internals present: Pass (F034) |
+| Grants after a refresh | 5 named grants | 5: Pass |
+
+- `dim_date` has 761 rows (1 Dec 2009 to 31 Dec 2011, whole periods); the 739 in sql/12 counts the data range to 9 Dec 2011. Both correct.
+- Other lines are net negative (-492.6K): fees -264.9K and bad debt -147.6K, then manual -83.3K. What fees are joins open question 6 (manual lines) for the business owner.
+- Certification of `daily_sales` held until G7 passes as a true analyst.
+
+**Learned**
+- A shared root folder makes one pipeline list another's file as Excluded; give each pipeline its own folder.
+- `SHOW GRANTS ON TABLE` shows direct grants only. Use `information_schema.table_privileges.inherited_from` to see inherited access.
+- A schema-level grant covers tables you never meant to share, including pipeline internals. Grant by name.
+- With one identity, an access test where the tester owns the object proves little. Name the limit rather than claim a pass.
+- Scratch tabs outlive the task they were opened for. Destructive statements belong in run-once files.
+- Query History gives statement, source file, user and time: enough for a root cause in minutes.
+
+**Next**
+- Gold part 2 (Wed 2 Dec): `dim_product` as type 2 slowly changing dimension, `dim_customer`.
+- Owner and steward tags on Gold (sql/19 step 4), then `CTL_TAG_VOCABULARY`.
