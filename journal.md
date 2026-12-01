@@ -436,6 +436,7 @@
 | G7 as analyst | United Kingdom only | Owner authorization error: fails closed, positive test open (F032) |
 | G8 / sql/20 | Analysts reach no internals | Before: SELECT inherited on 6 internals. After: 0, internals present: Pass (F034) |
 | Grants after a refresh | 5 named grants | 5: Pass |
+| Gold tags | Owner and steward on 5 tables; no `certified`; CTL_TAG_VOCABULARY 0 rows | 10 tags, no `certified`; 0 rows: Pass |
 
 - `dim_date` has 761 rows (1 Dec 2009 to 31 Dec 2011, whole periods); the 739 in sql/12 counts the data range to 9 Dec 2011. Both correct.
 - Other lines are net negative (-492.6K): fees -264.9K and bad debt -147.6K, then manual -83.3K. What fees are joins open question 6 (manual lines) for the business owner.
@@ -451,4 +452,4 @@
 
 **Next**
 - Gold part 2 (Wed 2 Dec): `dim_product` as type 2 slowly changing dimension, `dim_customer`.
-- Owner and steward tags on Gold (sql/19 step 4), then `CTL_TAG_VOCABULARY`.
+- Certify `daily_sales` once G7 passes under a non-personal pipeline owner (16 Dec).

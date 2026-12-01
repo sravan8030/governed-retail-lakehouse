@@ -99,6 +99,13 @@ ALTER MATERIALIZED VIEW retail.gold.dim_country       SET TAGS ('data_owner' = '
 ALTER MATERIALIZED VIEW retail.gold.fact_sales        SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.daily_other_lines SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER MATERIALIZED VIEW retail.gold.daily_sales       SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
+
+-- step 4: confirmation;
+SELECT table_name, tag_name, tag_value
+FROM retail.information_schema.table_tags
+WHERE schema_name = 'gold'
+ORDER BY table_name, tag_name;
+
 -- Certification is held (1 Dec 2026): G7 could not be proven as a true analyst, because the tester is also the
 -- pipeline owner (F032). Certify only after G7 passes under a non-personal pipeline owner (plan, 16 Dec):
 -- ALTER MATERIALIZED VIEW retail.gold.daily_sales SET TAGS ('certified' = 'true');
