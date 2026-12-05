@@ -453,3 +453,60 @@
 **Next**
 - Gold part 2 (Wed 2 Dec): `dim_product` as type 2 slowly changing dimension, `dim_customer`.
 - Certify `daily_sales` once G7 passes under a non-personal pipeline owner (16 Dec).
+
+## 2026-12-05: Gold part 2, product and customer dimensions
+
+**Done**
+- Profiled how descriptions and customer countries change (sql/21) before designing the dimensions.
+- `dim_product`: type 2 history of the description, with a version only when the month's most frequent description on priced sale lines changes (D027). `product_description_alias` keeps every variant for stewards (F036).
+- `dim_customer`: type 1, one row per surrogate key, home country, multi-country flag, first and last purchase; row filter on home country.
+- `fact_sales` now carries `product_key`, joined on code and date range.
+- AUTO CDC parked to 10 Dec: in SQL it reads a stream, and Silver is a materialized view. A second build from the streaming Bronze will be compared with this one.
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Profiling D2, line by line | | 595 codes change 4,931 times; 420 flip back and forth |
+| Profiling D4, monthly signal | Close to 427 (one change per name) | 437 changes; 8 codes flip |
+| Dry run, then build | 0 errors; 8 outputs | 0 errors; dim_product 5.2K, product_description_alias 5.4K, dim_customer 5.9K: Pass |
+| P1 fact after the product join | 1,025,277 lines; 0 without product | 1,025,277; 0: Pass |
+| P2 validity dates | No gap, overlap, double current version or duplicate key | 0 rows each: Pass |
+| P3 history size | Product changes = D4 | 437 over 4,725 codes; plus 14 product codes with no priced sale line, 3 postage, 1 discount: 4,743 codes |
+| P4 22952 | One real change | 72 cake cases to 30 Sep 2010, 60 from 1 Oct 2010: Pass |
+| P5 alias | Variants per code | 5,391 variants, 4,743 codes, 595 with variants (= D1): Pass |
+| C1 customers | 5,940; 13 multi-country; 0 duplicates; 0 missing | 5,940 = 5,940; 13; 0; 0: Pass |
+| Analyst grants | 8 named, none inherited | 8, NONE: Pass. Grants on fact_sales and daily_sales survived a full recompute |
+| Tags | Owner and steward on the 3 new tables; CTL_TAG_VOCABULARY 0 rows | Applied; 0 rows: Pass |
+
+**Learned**
+- Profile change before keeping history: here a line-level type 2 would have recorded spelling noise as about 4,900 product changes. Govern the attribute first.
+- A date-range join to a type 2 dimension is where rows are lost or doubled; test the fact count and the validity dates together.
+- Named grants (D025) worked as intended: the three new tables were unreadable to analysts until granted.
+
+**Next**
+- Lineage walk and a staged upstream change (plan, 3 Dec).
+
+## 2026-12-05 (evening): lineage walk
+
+**Done**
+- Walked lineage for `gold.daily_sales` back to the Bronze landing volume, at table and column level, and compared column lineage for `price` with a code search of both pipelines.
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Table lineage to the source | Bronze, reference tables, key map, landing volume | All shown |
+| Column lineage through temporary views | Bronze `quantity`, `price` to Silver `line_value` | Shown |
+| Row-level `CASE` dependency | Bronze `price` to the stock-movement and free-item flags | Shown (6 Silver columns) |
+| `WHERE` filter dependency | Silver `price` to `dim_product` | Not shown at column level; table edge exists (F037) |
+| Aggregate `CASE` dependency | Silver `price` to `alias.sale_lines` | Shown |
+| Current edges only | No stale entries | Two from the 30 Nov misconfiguration still listed (F037) |
+
+**Learned**
+- Lineage is observed history, not design: check the last-activity date.
+- Column lineage follows calculations and `CASE` conditions, even inside aggregates, but not `WHERE` filters. Impact analysis = table lineage for scope, column lineage to prioritise, code search to confirm.
+- The live rename test moves to 10 Dec (schema drift on a copy): renaming a Delta column needs column mapping, a format upgrade not worth making on the real Bronze.
+
+**Next**
+- Audit and controls register (plan, 4 Dec).
