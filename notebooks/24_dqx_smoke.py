@@ -1,13 +1,20 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# dependencies = [
+#   "databricks-labs-dqx==0.17.2",
+# ]
+# ///
 # MAGIC %md
 # MAGIC # DQX smoke test (5 Dec, before the 7 Dec DQX day)
 # MAGIC Does DQX install and run on Free Edition serverless? One built-in check and one of our own rules (R14),
-# MAGIC on a 1,000-row sample of Silver. Read only: nothing is written.
+# MAGIC on a 1,000-row sample of Bronze (Silver no longer holds customer_id). Read only: nothing is written.
 # MAGIC Run as yourself, cell by cell, on serverless.
 
 # COMMAND ----------
 
-# MAGIC %pip install databricks-labs-dqx
+# MAGIC %pip install databricks-labs-dqx==0.17.2
 
 # COMMAND ----------
 
