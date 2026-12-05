@@ -1,0 +1,72 @@
+# Controls register
+
+Every control in the governed retail lakehouse: what it protects, how it works, where its evidence is, and its last result. A control without a runnable evidence query is not in this register.
+
+**Types.** Preventive controls stop the wrong thing happening. Guard controls stop protection being set up wrongly. Detective controls find gaps afterwards, with a target of 0 rows unless stated. Reconciliation controls prove that data moved between layers without loss.
+
+**How controls run today.** Every control is run by hand, with Run selected, after a build or a change. Scheduling arrives with the gate job (plan, 8 Dec) and the monitor (11 Dec). Until then, "frequency" below is the intended frequency, not a schedule.
+
+**Owner** is the group accountable for the control working. Exceptions are rows in `retail.dq.control_exceptions` with an approver and a `review_by` date; a control ignores an exception only until that date.
+
+## 1. Access and protection
+
+| ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-01 | Column-mask policy `mask_pii_pseudonymous` on schema `bronze` | Customer IDs readable only by `pii_readers` | Preventive | retail_data_stewards | `data_protection.md` section 3; sql/11 | Pass, 24 Nov | D010, D011, D012, D017 |
+| AC-02 | Row filter `filter_country` on Bronze and on `gold.fact_sales`, `daily_sales`, `daily_other_lines`, `dim_customer` | Regional analysts see only their countries | Preventive | retail_data_stewards | sql/19 G6 (attached), G7 (works) | Attached: pass, 1 Dec. Analyst test fails closed; positive test open | D016, F032 |
+| AC-03 | Customer minimised to a surrogate key | Raw customer IDs never leave `governance` | Preventive | retail_data_stewards | sql/17 E6 (raw IDs in outputs) | 0, 30 Nov | D010 |
+| AC-04 | Named grants for analysts on Gold | Analysts read only listed Gold tables; never pipeline internals | Preventive | retail_data_owners | sql/20 step 3; sql/22 step 2 | 8 named grants, none inherited; 0 on internals, 5 Dec | D025, F034 |
+| AC-05 | Governed tag `pii` with allowed values | No PII classification outside the agreed vocabulary | Guard | retail_data_stewards | Tag policy refuses other values | Refusal tested, 24 Nov | D017 |
+| AC-06 | Policy objects owned by stewards | Pipeline builders cannot change who sees what | Guard | retail_data_owners | `data_protection.md` G2; sql/07 ownership listing | Pass, 24 Nov | D013 |
+| AC-07 | `CTL_PII_COVERAGE` | Every `pii` column is masked or has an approved, unexpired exception | Detective | retail_data_stewards | sql/11, control query v3 | 0 rows, 29 Nov | D012, F028 |
+| AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | First run pending | D025 |
+
+## 2. Ownership and metadata
+
+| ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MD-01 | `CTL_OWNERSHIP_NO_PERSON` | Every object is owned by a group, except approved exceptions; pipeline internals listed apart | Detective | retail_data_owners | sql/07, control v2 | 0 rows with 7 exceptions (pipeline-owned Silver, quarantine, Gold), 30 Nov | D013, D014, F035 |
+| MD-02 | `CTL_TAG_VOCABULARY` | Every tag key and value in use is approved | Detective | retail_data_stewards | sql/08 | 0 rows, 5 Dec | D017, F026 |
+| MD-03 | Owner and steward tags on every Gold table | Accountability is visible in the catalog | Detective | retail_data_owners | sql/19 step 4 check; sql/22 step 3 | 8 tables tagged, 5 Dec | D025 |
+| MD-04 | Exceptions expire | No exception is permanent | Guard | retail_data_owners | `review_by >= current_date()` in MD-01, AC-07, AC-08 | Built in; ownership exceptions due 30 Dec | D014 |
+
+## 3. Data quality
+
+| ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DQ-01 | 20 row rules from one rules file | Rows that can't be trusted are quarantined with every reason; warn rules flag | Preventive | retail_data_stewards (rules), retail_data_engineers (pipeline) | `rules/silver_transactions.yaml`; pipeline expectations; sql/17 E4 | 34,352 rows quarantined, 30 Nov | D022 |
+| DQ-02 | Generated pipeline matches the rules file | No hand edits; the running rules are the approved rules | Guard | retail_data_engineers | Rerun generator, `git diff --exit-code pipelines/` | Identical, 1 Dec. Automated in CI on 15 Dec | D022 |
+| DQ-03 | Quarantine threshold (T03) | Promotion stops if more than 5% of Bronze rows are quarantined | Preventive once gated | retail_data_owners | sql/17 E3 | 3.22%, 1 Dec. Gate job on 8 Dec | D022 |
+| DQ-04 | Reference tables checked on load | Mapping tables are complete and consistent before Silver uses them | Preventive | retail_data_stewards | Constraints and checks in sql/12 to sql/15, sql/18 | Pass, 28 to 30 Nov | D018 to D021, D023 |
+
+## 4. Reconciliation
+
+| ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-01 | Bronze to Silver, rows (T01) | Every Bronze row is in Silver or quarantine | Detective | retail_data_engineers | sql/17 E1 | 1,067,371 = 1,033,019 + 34,352, 1 Dec | D022 |
+| RC-02 | Bronze to Silver, value (T02) | No value lost or created | Detective | retail_data_engineers | sql/17 E2 | Difference 0, 30 Nov | D022 |
+| RC-03 | Silver to Gold, value | Every pound in Silver lands in Gold | Detective | retail_data_owners | sql/19 G1 | Difference 0, 1 Dec | D024 |
+| RC-04 | Silver to Gold, lines | Every Silver line is in the fact, other lines or stock movements | Detective | retail_data_owners | sql/19 G1b | 0 unaccounted, 1 Dec | D023, D024 |
+| RC-05 | Inside Gold | Measures add up; daily equals fact | Detective | retail_data_owners | sql/19 G2, G3 | 0, 1 Dec | D024 |
+| RC-06 | Type 2 product history | Every fact line finds exactly one version; no gaps or overlaps | Detective | retail_data_owners | sql/22 P1, P2 | 1,025,277 lines, 0 missing; 0 rows, 5 Dec | D027 |
+
+## 5. Change and audit
+
+| ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CH-01 | Code changes through Git; the workspace Git folder only pulls | One source of truth for pipeline code | Guard | retail_data_engineers | Git history; Git folder shows no local changes | In place since 1 Dec | D026 |
+| CH-02 | One-off DDL in run-once files, not scratch tabs | No accidental drops of governed objects | Guard (procedural) | retail_data_engineers | Practice after F033 | Adopted 1 Dec | F033 |
+| CH-03 | Impact analysis before a change | Table lineage for scope, column lineage to prioritise, code search for filters | Guard (procedural) | retail_data_owners | Lineage graph; code search | Rule set 5 Dec | F037 |
+| AU-01 | Permission changes reviewed | Every grant and revoke on `retail` is attributable | Detective | retail_data_owners | sql/23 A3 | First run pending | |
+| AU-02 | Drops of governed objects reviewed | Every drop in `retail` is attributable | Detective | retail_data_owners | sql/23 A4 | First run pending | F033 |
+| AU-03 | Writers to Gold | Only the Gold pipeline writes to Gold | Detective | retail_data_owners | sql/23 A2 | First run pending | F033 |
+| AU-04 | Readers of certified products | Who uses `daily_sales`, and through what | Detective | retail_data_stewards | sql/23 A1 | First run pending | |
+
+## 6. Known gaps
+
+| Gap | Effect | Plan |
+| --- | --- | --- |
+| Controls run by hand | A control can be skipped | Gate job (8 Dec), monitor (11 Dec), CI (15 Dec) |
+| Pipelines owned and run by a person | Ownership exceptions; Gold readability depends on one person's access; analyst row-filter test can't be completed | Service principal (16 Dec), then certify `daily_sales` (F032) |
+| No contract for `daily_sales` | Consumers have no stated SLA or schema promise | ODCS contract (17 Dec) |
+| Manual lines and fees undefined | Part of other lines can't be classified as cost or revenue | Business owner question 6 |
