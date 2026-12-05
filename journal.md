@@ -510,3 +510,30 @@
 
 **Next**
 - Audit and controls register (plan, 4 Dec).
+
+## 2026-12-05 (evening): audit and controls register
+
+**Done**
+- `docs/controls_register.md` v1: 25 controls in five groups (access and protection, ownership and metadata, data quality, reconciliation, change and audit), each with objective, type, owner, evidence query and last result, plus known gaps.
+- `sql/23`: audit and lineage system-table queries (A1 to A4) and a new control, `CTL_METADATA_NO_SENSITIVE` (D4), because analysts hold `BROWSE` (D025).
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| A0 system tables available | Rows in both | Audit 119,674 events; table lineage 733: Pass |
+| Audit volume | Mostly look-ups | About 90% in 25 look-up and permission-check actions; tag look-ups for the ABAC policy alone 37,235 |
+| A1 readers of `daily_sales` | Attributable | 2 reads, both evidence queries on 1 Dec |
+| A2 writers to Gold | Only `gold_sales` since 1 Dec | Pass. Older writers all 30 Nov: the SQL-editor run, 5 system pipelines it created, Silver while misconfigured |
+| A3 permission changes | Attributable | 1 Dec schema REVOKE and 5 named grants; 5 Dec 3 named grants: Pass |
+| A4 drops | 1 Dec incident visible | 5 views dropped 12:31 IST; backing tables at the 13:58 rebuild (F033 corrected) |
+| D4 sensitive metadata | 0 rows, and able to fire | 0 rows; pattern test flags a fake ID and email: Pass |
+
+**Learned**
+- The audit log is complete but mostly noise; tag-based policies generate most of it. Review targets specific actions.
+- System tables lag; Query History is immediate. Use both: one to react, one to evidence.
+- Test that a detective control can fire before trusting its 0 rows.
+- The audit log reconstructed the whole 30 Nov sequence after the fact, down to which pipeline wrote which table.
+
+**Next**
+- DQX checks (plan, 7 Dec).

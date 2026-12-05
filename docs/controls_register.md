@@ -21,7 +21,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | AC-05 | Governed tag `pii` with allowed values | No PII classification outside the agreed vocabulary | Guard | retail_data_stewards | Tag policy refuses other values | Refusal tested, 24 Nov | D017 |
 | AC-06 | Policy objects owned by stewards | Pipeline builders cannot change who sees what | Guard | retail_data_owners | `data_protection.md` G2; sql/07 ownership listing | Pass, 24 Nov | D013 |
 | AC-07 | `CTL_PII_COVERAGE` | Every `pii` column is masked or has an approved, unexpired exception | Detective | retail_data_stewards | sql/11, control query v3 | 0 rows, 29 Nov | D012, F028 |
-| AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | 0 rows, 5 Dec | D025 |
+| AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | 0 rows; pattern test detects a fake ID and email, 5 Dec | D025 |
 
 ## 2. Ownership and metadata
 
@@ -61,7 +61,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | CH-03 | Impact analysis before a change | Table lineage for scope, column lineage to prioritise, code search for filters | Guard (procedural) | retail_data_owners | Lineage graph; code search | Rule set 5 Dec | F037 |
 | AU-01 | Permission changes reviewed | Every grant and revoke on `retail` is attributable | Detective | retail_data_owners | sql/23 A3 | All changes attributable: 1 Dec schema-level REVOKE and 5 named grants; 5 Dec 3 named grants, 5 Dec | D025 |
 | AU-02 | Drops of governed objects reviewed | Every drop in `retail` is attributable | Detective | retail_data_owners | sql/23 A4 | 1 Dec incident confirmed: 5 views dropped 12:31 IST, backing tables at 13:58 IST rebuild, 5 Dec | F033 |
-| AU-03 | Writers to Gold | Only the Gold pipeline writes to Gold | Detective | retail_data_owners | sql/23 A2 | First run pending | F033 |
+| AU-03 | Writers to Gold | Only the Gold pipeline writes to Gold | Detective | retail_data_owners | sql/23 A2 and follow-up | Only `gold_sales` since 1 Dec. Earlier writers all 30 Nov: the SQL-editor run of `gold_sales.sql`, 5 system pipelines it created, and Silver while misconfigured, 5 Dec | F033, F035 |
 | AU-04 | Readers of certified products | Who uses `daily_sales`, and through what | Detective | retail_data_stewards | sql/23 A1 | 2 reads, both evidence queries on 1 Dec, 5 Dec | |
 
 ## 6. Known gaps
