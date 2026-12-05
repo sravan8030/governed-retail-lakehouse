@@ -6,6 +6,8 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 
 **How controls run today.** Every control is run by hand, with Run selected, after a build or a change. Scheduling arrives with the gate job (plan, 8 Dec) and the monitor (11 Dec). Until then, "frequency" below is the intended frequency, not a schedule.
 
+**Audit evidence lags.** The audit and lineage system tables are filled minutes to hours after the event, so audit controls confirm after the fact; Query History shows a statement at once. Most audit volume is look-ups and permission checks driven by the tag-based policies (5 Dec: about 90% of 119,674 events), so audit review is targeted at specific actions, never a read of the log.
+
 **Owner** is the group accountable for the control working. Exceptions are rows in `retail.dq.control_exceptions` with an approver and a `review_by` date; a control ignores an exception only until that date.
 
 ## 1. Access and protection
@@ -19,7 +21,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | AC-05 | Governed tag `pii` with allowed values | No PII classification outside the agreed vocabulary | Guard | retail_data_stewards | Tag policy refuses other values | Refusal tested, 24 Nov | D017 |
 | AC-06 | Policy objects owned by stewards | Pipeline builders cannot change who sees what | Guard | retail_data_owners | `data_protection.md` G2; sql/07 ownership listing | Pass, 24 Nov | D013 |
 | AC-07 | `CTL_PII_COVERAGE` | Every `pii` column is masked or has an approved, unexpired exception | Detective | retail_data_stewards | sql/11, control query v3 | 0 rows, 29 Nov | D012, F028 |
-| AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | First run pending | D025 |
+| AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | 0 rows, 5 Dec | D025 |
 
 ## 2. Ownership and metadata
 
@@ -57,10 +59,10 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | CH-01 | Code changes through Git; the workspace Git folder only pulls | One source of truth for pipeline code | Guard | retail_data_engineers | Git history; Git folder shows no local changes | In place since 1 Dec | D026 |
 | CH-02 | One-off DDL in run-once files, not scratch tabs | No accidental drops of governed objects | Guard (procedural) | retail_data_engineers | Practice after F033 | Adopted 1 Dec | F033 |
 | CH-03 | Impact analysis before a change | Table lineage for scope, column lineage to prioritise, code search for filters | Guard (procedural) | retail_data_owners | Lineage graph; code search | Rule set 5 Dec | F037 |
-| AU-01 | Permission changes reviewed | Every grant and revoke on `retail` is attributable | Detective | retail_data_owners | sql/23 A3 | First run pending | |
-| AU-02 | Drops of governed objects reviewed | Every drop in `retail` is attributable | Detective | retail_data_owners | sql/23 A4 | First run pending | F033 |
+| AU-01 | Permission changes reviewed | Every grant and revoke on `retail` is attributable | Detective | retail_data_owners | sql/23 A3 | All changes attributable: 1 Dec schema-level REVOKE and 5 named grants; 5 Dec 3 named grants, 5 Dec | D025 |
+| AU-02 | Drops of governed objects reviewed | Every drop in `retail` is attributable | Detective | retail_data_owners | sql/23 A4 | 1 Dec incident confirmed: 5 views dropped 12:31 IST, backing tables at 13:58 IST rebuild, 5 Dec | F033 |
 | AU-03 | Writers to Gold | Only the Gold pipeline writes to Gold | Detective | retail_data_owners | sql/23 A2 | First run pending | F033 |
-| AU-04 | Readers of certified products | Who uses `daily_sales`, and through what | Detective | retail_data_stewards | sql/23 A1 | First run pending | |
+| AU-04 | Readers of certified products | Who uses `daily_sales`, and through what | Detective | retail_data_stewards | sql/23 A1 | 2 reads, both evidence queries on 1 Dec, 5 Dec | |
 
 ## 6. Known gaps
 

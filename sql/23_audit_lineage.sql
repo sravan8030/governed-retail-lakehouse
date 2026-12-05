@@ -26,6 +26,14 @@ WHERE target_table_full_name LIKE 'retail.gold.%'
 GROUP BY ALL
 ORDER BY last_write DESC;
 
+--A2 Follow up;
+SELECT target_table_full_name, created_by, entity_type, entity_id, MAX(event_time) AS last_write
+FROM system.access.table_lineage
+WHERE target_table_full_name LIKE 'retail.gold.%'
+  AND entity_id <> 'cf9456d2-0570-4f9f-8a97-d373ccc05f33'
+GROUP BY ALL
+ORDER BY last_write DESC;
+
 -- A3. Permission changes on retail objects: who granted or revoked what, and when.
 -- 1 Dec should show the named grants on Gold (sql/20) and the schema-level REVOKE.
 SELECT event_time, user_identity.email AS changed_by, action_name,
@@ -71,3 +79,8 @@ LEFT ANTI JOIN retail.dq.control_exceptions e
   AND e.review_by  >= current_date()
 WHERE m.text RLIKE '(^|[^0-9])[0-9]{5}([^0-9]|$)'
    OR m.text RLIKE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}';
+
+--D4 Control fail safe;
+SELECT t, t RLIKE '(^|[^0-9])[0-9]{5}([^0-9]|$)' AS id_like,
+          t RLIKE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}' AS email_like
+FROM VALUES ('Customer 12345 complained'), ('contact jane.doe@example.com'), ('1,067,371 rows') AS v(t);
