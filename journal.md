@@ -537,3 +537,9 @@
 
 **Next**
 - DQX checks (plan, 7 Dec).
+
+## 2026-12-05 (late): DQX smoke test, ahead of 7 Dec
+
+- DQX 0.17.2 installs and runs on serverless; R14 accepted as a `sql_expression`; the split quarantines made-up bad rows with the failing check named (F038).
+- Databricks writes the notebook environment into the file; the repo copy now carries the same block, pinned, so runs and pulls don't conflict.
+- Learned: prove a split or control can fail before trusting a clean result; pin library versions so an upgrade is a visible commit.
