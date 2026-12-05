@@ -69,3 +69,18 @@ print("input:", df.count(), " valid:", valid_df.count(), " quarantined:", quaran
 
 # 5. What DQX adds to a quarantined row: the _errors and _warnings columns
 display(quarantine_df.select("invoice", "customer_id", "_errors").limit(10))
+
+# COMMAND ----------
+
+# 6. Prove the split can quarantine: two made-up rows that break the rules, added to the sample in memory only.
+#    Expect: valid 1,000, quarantined 2, each with the rule that failed in _errors.
+from pyspark.sql import Row
+bad_rows = spark.createDataFrame(
+    [Row(invoice=None, customer_id="12345"),       # breaks invoice_not_null
+     Row(invoice="999999", customer_id="123")],    # breaks R14 (not 5 digits)
+    "invoice string, customer_id string",
+)
+test_df = df.unionByName(bad_rows, allowMissingColumns=True)
+valid_df, quarantine_df = dq_engine.apply_checks_by_metadata_and_split(test_df, checks)
+print("input:", test_df.count(), " valid:", valid_df.count(), " quarantined:", quarantine_df.count())
+display(quarantine_df.select("invoice", "customer_id", "_errors"))
