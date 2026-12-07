@@ -543,3 +543,28 @@
 - DQX 0.17.2 installs and runs on serverless; R14 accepted as a `sql_expression`; the split quarantines made-up bad rows with the failing check named (F038).
 - Databricks writes the notebook environment into the file; the repo copy now carries the same block, pinned, so runs and pulls don't conflict.
 - Learned: prove a split or control can fail before trusting a clean result; pin library versions so an upgrade is a visible commit.
+
+## 2026-12-07: DQX with the governed rules
+
+**Done**
+- The generator now writes three outputs from the one rules file: the pipeline SQL (unchanged, byte-identical), DQX checks (`rules/generated/silver_transactions.dqx.yml`, 16 error and 4 warn) and the rule-to-CDE mapping (`docs/generated/rule_cde_mapping.md`).
+- `notebooks/25_dqx_rules.py` applies the DQX checks to the pipeline's own staging view, lifted from the generated SQL, and compares with the pipeline rule by rule.
+
+**Evidence**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Checks validate | 20, no errors | 20 (16 error, 4 warn); has_errors False: Pass |
+| Staging rows | 1,067,371 | 1,067,371: Pass |
+| Rows without and with errors | 1,033,019 and 34,352 | 1,033,019 and 34,352: Pass |
+| Error reasons, rule by rule | Difference 0 | duplicate_in_file 12,133; source_overlap 22,523; test_record 17; all 0: Pass |
+| Warnings, flag by flag | Difference 0 | country_not_iso 2,513; is_free_item 61; price_inconsistent 2; non_trading_day 0; all 0: Pass |
+| DQX built-in split | 1,033,019 + 34,352 | 1,033,019 + 36,928: warn-only rows copied to quarantine (F039) |
+
+**Learned**
+- Generated from one source, two engines enforce identical rules; the differences are in routing and evidence, not in the rules (D028).
+- A library's split is a design choice to test, not assume: here it would have broken conservation.
+- In a Databricks notebook the working directory is the notebook's folder; ordinary Python uses the launch folder, which is why the generator uses `__file__`.
+
+**Next**
+- Gate job (plan, 8 Dec).
