@@ -20,11 +20,19 @@ CREATE TABLE IF NOT EXISTS retail.dq.gate_results (
 )
 COMMENT 'Promotion gate evidence: every decision to refresh Gold or stop, with the numbers it was based on (D029). Append only. Owner retail_data_owners; steward retail_data_stewards';
 
--- Step 2. Ownership and access: a group owns it (D013); stewards and owners read it; nobody edits history
+-- Step 2. Ownership and access: a group owns it (D013); stewards and owners read it
 ALTER TABLE retail.dq.gate_results OWNER TO `retail_data_owners`;
 GRANT SELECT ON TABLE retail.dq.gate_results TO `retail_data_stewards`;
 ALTER TABLE retail.dq.gate_results SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 
+-- Step 2b. Append only: Delta refuses UPDATE and DELETE on this table, whoever runs them. Engineers inherit MODIFY
+-- on schema dq (needed for the job to append), so without this the evidence could be edited after the fact.
+ALTER TABLE retail.dq.gate_results SET TBLPROPERTIES ('delta.appendOnly' = 'true');
+
 -- Step 3. Check
 DESCRIBE TABLE EXTENDED retail.dq.gate_results;
 SHOW GRANTS ON TABLE retail.dq.gate_results;
+SHOW TBLPROPERTIES retail.dq.gate_results ('delta.appendOnly');      -- expect true
+
+-- Step 4. After the first row is written (notebook 26), prove an edit is refused. Expect an error, nothing deleted.
+-- DELETE FROM retail.dq.gate_results WHERE job_run_id = 'manual';

@@ -57,9 +57,6 @@ row = spark.createDataFrame([(job_run_id, r.bronze_rows, r.silver_rows, r.quaran
 
 # COMMAND ----------
 
-# 4. Hand the decision to the condition task. Inside a job only; when run by hand, this step is skipped.
-try:
-    dbutils.jobs.taskValues.set(key="gate_pass", value="true" if gate_pass else "false")
-    print("task value gate_pass =", "true" if gate_pass else "false")
-except Exception as e:
-    print("Not running in a job; task value not set:", type(e).__name__)
+# 4. Hand the decision to the condition task. Outside a job the call is accepted but goes nowhere.
+dbutils.jobs.taskValues.set(key="gate_pass", value="true" if gate_pass else "false")
+print("task value gate_pass =", "true" if gate_pass else "false")
