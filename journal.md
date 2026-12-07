@@ -568,3 +568,31 @@
 
 **Next**
 - Gate job (plan, 8 Dec).
+
+## 2026-12-07 (part 2): promotion gate
+
+**Done**
+- `retail.dq.gate_results` (append-only) and job `silver_gold_gate`: silver_build → dq_checks → gate (If/else) → gold_build or gate_stopped (D029).
+- Broken-input test with `sql/25`: 60,000 tagged bad rows into Bronze, run, removed, rerun.
+
+**Evidence**
+
+| Run | Quarantine rate | gate_pass | Gold |
+| --- | --- | --- | --- |
+| manual (notebook) | 0.032184 | true | not run |
+| 808507603632041 | 0.032184 | true | built |
+| 594503471680821 (60,000 bad rows) | 0.083692 = 94,352 / 1,127,371 | false | excluded; run Failed by gate_stopped |
+| 595452706646013 (after clean-up) | 0.032184 | true | built |
+
+- `job_run_id` in each row matches the run ID on the job page.
+- DELETE on `gate_results` refused (`DELTA_CANNOT_MODIFY_APPEND_ONLY`).
+- RESTORE of Bronze refused by the row filter (F040); DELETE by `_source_file` removed exactly 60,000 rows; Bronze back to 1,067,371.
+
+**Learned**
+- A gate is proven only when it has stopped something; the false branch matters more than the true one.
+- Write the evidence before the decision, keyed by run ID.
+- Row-level security costs time travel; lineage columns are the recovery path.
+- Don't accept suggested table-update triggers on a job's own tables: it loops.
+
+**Next**
+- DQX profiler (plan, 9 Dec).

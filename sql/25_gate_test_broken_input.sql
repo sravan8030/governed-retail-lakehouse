@@ -19,14 +19,14 @@ SELECT _source_file, COUNT(*) FROM retail.bronze.transactions GROUP BY _source_f
 -- Step 3. Now run the job silver_gold_gate. Expect: silver_build succeeds, dq_checks records gate_pass false,
 -- the gate takes the false branch, gold_build is skipped, gate_stopped fails the run.
 
--- Step 4. Put Bronze back: restore to the version noted in step 1 (replace <version>).
--- RESTORE TABLE retail.bronze.transactions TO VERSION AS OF <version>;
--- If RESTORE is refused (for example because of the row filter or the mask policy), remove the test rows instead.
--- The data is then the same as before, though Delta history shows a DELETE rather than a RESTORE:
--- DELETE FROM retail.bronze.transactions WHERE _source_file = 'zz_gate_test.csv';
+-- Step 4. Put Bronze back. RESTORE is refused here because Bronze has a row filter (F040):
+--   RESTORE TABLE retail.bronze.transactions TO VERSION AS OF <version>;
+--   -> ROW_LEVEL_SECURITY_FEATURE_NOT_SUPPORTED.TIME_TRAVEL
+-- So remove the test rows by their lineage tag. Delta history shows a DELETE rather than a RESTORE.
+DELETE FROM retail.bronze.transactions WHERE _source_file = 'zz_gate_test.csv';   -- 60,000 affected
 
 -- Step 5. Prove Bronze is exactly as before
-DESCRIBE HISTORY retail.bronze.transactions LIMIT 3;                     -- top entry: RESTORE
+DESCRIBE HISTORY retail.bronze.transactions LIMIT 3;                     -- top entry: DELETE on _source_file
 SELECT COUNT(*) AS bronze_rows FROM retail.bronze.transactions;          -- 1,067,371 again
 SELECT COUNT(*) AS test_rows FROM retail.bronze.transactions WHERE _source_file = 'zz_gate_test.csv';   -- 0
 
