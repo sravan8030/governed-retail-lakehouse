@@ -1,14 +1,31 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Drop feed files (simulate arrival)
 # MAGIC Copies daily files from `landing/feed_staging/` into `landing/feed/` (the folder Auto Loader watches)
-# MAGIC for every day up to and including `through_date` that is not there yet. Run again with a later date to
+# MAGIC for every day up to and including the chosen date that is not there yet. Run again with a later date to
 # MAGIC "receive" more days. Files already in `feed/` are never touched, as a real landing zone would behave.
+# MAGIC
+# MAGIC Interactive: set `THROUGH` below. In a job: pass the parameter `through_date`, which overrides `THROUGH`.
+# MAGIC (Widgets keep their first value, so changing a default in code doesn't take effect.)
 
 # COMMAND ----------
 
-dbutils.widgets.text("through_date", "2009-12-07")
-through = dbutils.widgets.get("through_date")
+THROUGH = "2009-12-14"   # interactive runs: last day to "receive"
+
+def job_parameter(name):
+    """Value passed by a job task, or None when run interactively (no such widget)."""
+    try:
+        value = dbutils.widgets.get(name)
+        return value or None
+    except Exception:
+        return None
+
+through = job_parameter("through_date") or THROUGH
+print("through:", through)
 
 LANDING = "/Volumes/retail/bronze/landing"
 STAGING, FEED = f"{LANDING}/feed_staging", f"{LANDING}/feed"

@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Prepare a daily file feed (plan, 10 Dec)
 # MAGIC Splits Bronze back into one CSV per trading day, with the source file's original column names,

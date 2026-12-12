@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Gate checks (task 2 of the job `silver_gold_gate`)
 # MAGIC Table checks T01 to T03 from `rules/silver_transactions.yaml`, after the Silver build:

@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Gate stopped (task 5 of the job `silver_gold_gate`)
 # MAGIC Runs only when the gate fails. Shows the evidence for this run, then fails the job on purpose,
