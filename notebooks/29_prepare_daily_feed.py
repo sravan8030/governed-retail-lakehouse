@@ -29,9 +29,26 @@ print("bronze:", bronze.count(), " feed rows:", feed.count(), " days:", feed.sel
 
 # COMMAND ----------
 
+# 1b. Clean start: remove earlier feed files (staging and the folder Auto Loader watches).
+#     After running this, the bronze_stream pipeline needs a Full refresh so Auto Loader forgets the old files.
+for path in (STAGING, f"{LANDING}/feed", TMP):
+    try:
+        dbutils.fs.rm(path, recurse=True)
+    except Exception:
+        pass
+print("cleared")
+
+# COMMAND ----------
+
 # 2. Write one folder per day, then rename each day's single part file to transactions_YYYY-MM-DD.csv
+#    Spark's CSV writer trims leading and trailing spaces by default; turn that off so values stay exactly
+#    as received (D004). 19.9% of descriptions carry spaces (F024); the first version lost them (F042).
 (feed.repartition("feed_date").write.mode("overwrite")
-     .partitionBy("feed_date").option("header", True).csv(TMP))
+     .partitionBy("feed_date")
+     .option("header", True)
+     .option("ignoreLeadingWhiteSpace", False)
+     .option("ignoreTrailingWhiteSpace", False)
+     .csv(TMP))
 
 dbutils.fs.mkdirs(STAGING)
 n = 0
@@ -48,6 +65,10 @@ print("files written:", n)   # expect 604
 
 # COMMAND ----------
 
-# 3. Check: every staged row is back (read with the same defaults the pipeline uses)
+# 3. Check: every staged row is back with identical values, not just the same count
+#    (read with the same defaults the pipeline uses; EXCEPT ALL keeps duplicates, like Teradata MINUS ALL)
 check = spark.read.option("header", True).csv(STAGING)
-print("rows in staging files:", check.count())   # expect 1,044,848
+cols = ["Invoice", "StockCode", "Description", "Quantity", "InvoiceDate", "Price", "Customer ID", "Country"]
+print("rows in staging files:", check.count())                                    # expect 1,044,848
+print("in feed, not in files:", feed.select(cols).exceptAll(check.select(cols)).count())   # expect 0
+print("in files, not in feed:", check.select(cols).exceptAll(feed.select(cols)).count())   # expect 0
