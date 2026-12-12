@@ -620,3 +620,32 @@
 
 **Next**
 - Auto Loader, schema drift, rename on a copy, AUTO CDC comparison (plan, 10 Dec).
+
+## 2026-12-12 (part 2): Auto Loader and schema drift
+
+**Done**
+- Daily file feed: notebook 29 splits Bronze into 604 files, one per trading day; notebook 30 drops days into the landing folder.
+- Pipeline `bronze_stream`: streaming table `retail.bronze.transactions_stream` loaded by Auto Loader (D031).
+- Schema drift test with three labelled files (notebook 31), then removed and Full refreshed.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| First load, 7 files | 17,274 rows; after the whitespace fix 0 / 0 value differences with Bronze |
+| Run with no new files | 0 bytes of data read; table unchanged |
+| 6 new files | only those read (14,837 data rows); first 7 unchanged; 0 / 0 differences |
+| Backfill to 30 Nov 2011 | 583 files; 1,019,322 rows = expected |
+| Drift A, added column | rescued on 100 rows; no Silver failure |
+| Drift B, renamed column | price NULL on 100; rescued with file path; R07 would quarantine all |
+| Drift C, quantity `24.0` | not visible in Bronze; R04 would quarantine all |
+| After cleanup and Full refresh | 1,019,322 rows |
+
+**Learned**
+- Counts can all match while values are wrong: the CSV writer trimmed spaces and only `EXCEPT ALL` caught it (F042).
+- Auto Loader matches columns by name and keeps what doesn't fit; the gap is that nobody is told (F043).
+- Structure, content and volume are caught by different controls: rescue, rules, gate.
+- Widgets keep their first value; a plain variable with a job-parameter override is simpler (notebook 30).
+
+**Next**
+- AUTO CDC: product history (type 2) from the streaming Bronze, compared with `dim_product` (plan, 10 Dec, part 3).
