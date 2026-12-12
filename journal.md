@@ -596,3 +596,27 @@
 
 **Next**
 - DQX profiler (plan, 9 Dec).
+
+## 2026-12-12: DQX profiler
+
+**Done**
+- `notebooks/28_dqx_profiler.py`: profiled the staging view (all 1,067,371 rows, 11 columns), generated 16 candidate checks, ran them on the same data, profiled Silver for comparison.
+- `docs/rule_review_log.md`: every candidate decided with a reason (D030).
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Rows profiled | 1,067,371 (full table, not the default sample) |
+| Candidates | 16, all valid, all `error` |
+| Candidates flagging rows | 3 ranges: quantity 1,266, line_value 1,127, price 634; the other 13 flagged 0 |
+| Decisions | 0 accepted, 13 covered by governed rules, 3 overfitted (to monitoring) |
+| Ranges vs true values | quantity −509 to 529 vs −80,995 to 80,995 (outliers removed, F041) |
+
+**Learned**
+- A profiler gives statistics, not business rules; its limits move with the sample.
+- The rules a profiler can't see (cross-column, reference data, duplicates, business formats) are the ones that carry the governance.
+- A clean cross-check is evidence too: the governed rules had no single-column gap.
+
+**Next**
+- Auto Loader, schema drift, rename on a copy, AUTO CDC comparison (plan, 10 Dec).
