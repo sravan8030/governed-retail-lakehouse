@@ -127,10 +127,11 @@ for f in day_files:
 # 3d. Duplicate files (added v2.1 after INC-001): Auto Loader loads a file once by name, not by content.
 #     Alert if a business date has more than one file, or if any file for the date has the same content signature
 #     (row count and an order-independent hash of every row) as another file in the stream.
+#     The hashes are summed as DECIMAL(38,0): a sum of a million 64-bit hashes overflows BIGINT, and ANSI mode raises an error.
 sig = spark.sql("""
   SELECT _source_file,
          COUNT(*) AS n,
-         SUM(xxhash64(invoice, stock_code, description, quantity, invoice_date, price, customer_id, country)) AS h
+         SUM(CAST(xxhash64(invoice, stock_code, description, quantity, invoice_date, price, customer_id, country) AS DECIMAL(38,0))) AS h
   FROM retail.bronze.transactions_stream GROUP BY _source_file""")
 sig.createOrReplaceTempView("file_signatures")
 today_files = [r["_source_file"] for r in spark.sql(f"""
