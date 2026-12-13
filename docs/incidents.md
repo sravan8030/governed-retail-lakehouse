@@ -36,7 +36,64 @@ Classification rules:
 
 | ID | Date | Title | Tier | Detected by | Time to detect | Time to resolve | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| INC-002 | 2026-12-13 | A day of negative prices passed the gate and disappeared from Gold (simulated) | Sev 1 | No control (found by the exercise); T04 added | Not detected | 9 min from discovery to verified fix | Closed; one action open |
 | INC-001 | 2026-12-13 | A day's file resent under a new name loaded twice (simulated) | Sev 2 | DQ-08 monitor volume checks | 3 min 14 s | 22 min (to verified fix) | Closed; one action open |
+
+## INC-002: a day of negative prices passed the gate and disappeared from Gold (simulated)
+
+**Summary**: the source sent every priced line of Tuesday 15 Nov 2011 with a negative price. Silver's R08 quarantined all 3,421 lines, but the gate measures the quarantine rate over the whole table (T03), where one day is 0.32% of rows: the rate rose only from 3.22% to 3.54%, the gate passed, and Gold refreshed without the day. `daily_sales` lost £57,972.72 of net sales, and because Saturdays are also missing from `daily_sales`, the gap looked like a closed day. No control detected it.
+
+**Tier**: Sev 1. Wrong data reached a Gold product analysts read through named grants (D025), even though it is not yet certified (F032).
+
+**Timeline (UTC, 13 Dec 2026)**
+
+| Time | Event |
+| --- | --- |
+| 16:00:50 | 3,421 prices on 15 Nov made negative in `retail.bronze.transactions` (planted) |
+| ~16:01 | Gate job run 632370597984140 starts |
+| 16:02:40 | Gate check: quarantine 37,737 rows, 3.54% of the table, under 5%: pass |
+| ~16:04 | `gold_build` refreshes Gold; 15 Nov disappears from `daily_sales` |
+| ~16:05 | Found by the exercise's evidence query (notebook 34, cell 3), not by any control |
+| ~16:06 | Triage: Sev 1, impact sized, root cause identified |
+| 16:10:07 | Bronze restored: 3,421 prices reversed (contained) |
+| 16:11:22 | Gate run 973830911578825 passes; Gold rebuilt (fixed) |
+| ~16:14 | Verified: no negative prices; 15 Nov back to £57,972.72 and 3,383 lines; quarantine 34,352 |
+
+**Detection**: none. The gate passed; the monitor checks the streaming Bronze, not the batch path Silver reads (D031). Undetected, the gap would have lasted until a consumer noticed a weak week, likely days later. Gold was wrong for about 8 minutes only because the exercise looked.
+
+**Impact**
+
+| Object | Effect | Evidence |
+| --- | --- | --- |
+| `silver.transactions` | 3,385 lines missing (1,029,634 instead of 1,033,019) | gate_results |
+| `dq.transactions_quarantine` | 3,421 lines for 15 Nov with `negative_price` first (36 were already quarantined for other reasons) | quarantine by primary reason |
+| `gold.daily_sales` | 15 Nov row gone: £57,972.72 net sales, 3,383 fact lines | daily_sales 8 to 22 Nov |
+| `gold.fact_sales`, `daily_other_lines` | 15 Nov lines missing | built from Silver |
+| Consumers | Weekly net sales understated by about one day in five; the gap looks like a closed day | |
+
+**Root cause**: control gap. T03 compares quarantined rows with the whole table, so any failure confined to one day is diluted by every other day. Quarantine did its job (R08 caught every bad line); the gate asked the wrong question.
+
+**Fix**: reversed the exact change in Bronze (time travel is unavailable on the row-filtered table, F040; the plant was checked first to have no negative prices, so the reversal is exact), then reran the gate job. Verified against the before-state.
+
+**What failed or was missing**
+
+- The gate had no per-day view: a day can be almost entirely quarantined while the table-wide rate barely moves.
+- No reconciliation of Gold by business date: a missing trading day in `daily_sales` is not checked against the trading calendar or Silver.
+- The monitor covers the feed, not the batch Bronze that Silver reads.
+
+**Actions**
+
+| Action | Owner | Due | Status |
+| --- | --- | --- | --- |
+| Add T04 to the gate: quarantined share per business date, excluding `source_overlap`, at most 15% (worst normal day 5.9%) | retail_data_engineers | 13 Dec 2026 | Done: rules file, notebook 26, gate_results columns. Proven: clean run 321293600252369 passed (worst day 16 Jan 2011, 0.058824); replanted run 666831331941965 failed T04 only (15 Nov 2011, 0.993033; T03 passed at 3.54%); Gold kept 15 Nov at £57,972.72. Restored 16:32:47 UTC; run 230106553338782 passed, 15 Nov £57,972.72 and 3,383 lines, quarantine 34,352 |
+| Check Gold for every trading day: `daily_sales` has a row for each trading day in the calendar, and its net sales reconcile to Silver by date | retail_data_stewards | 21 Dec 2026 (with the dashboard) | Open |
+| Point the monitor at the Bronze that Silver reads, or make Silver read the stream, so one monitor covers the path to Gold | retail_data_engineers | 15 Dec 2026 (bundle) | Open |
+
+**Lessons**
+
+- A threshold over the whole table hides any failure confined to a slice: check the slices that matter to consumers (days, countries, products).
+- Quarantine working is not the same as the product being right: the gate must ask whether what is left is complete.
+- Missing data can look like normal data: a lost trading day looks like a closed day unless something checks against the calendar.
 
 ## INC-001: a day's file resent under a new name loaded twice (simulated)
 

@@ -699,3 +699,29 @@
 
 **Next**
 - Incidents: four severity tiers and two staged incidents from detection to post-mortem (plan, 14 Dec). Monitor v3 with the dashboard (21 Dec).
+
+## 2026-12-13 (part 3): incidents
+
+**Done**
+- `docs/incidents.md`: severity model (four tiers, classification rules, rule 2 corrected in triage), post-mortem template, two post-mortems (D033).
+- INC-001 (Sev 2): a day resent under a new name loaded twice; detected by the monitor's volume checks in 3 min 14 s; fixed by removing the file and a Full refresh. New control: duplicate-file check, monitor v2.1 (F046).
+- INC-002 (Sev 1): a day of negative prices passed the gate (3.54% overall) and disappeared from Gold; no control detected it. New control: gate check T04, quarantine share per business date (F047).
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| INC-001 detection | volume alerts +126% lines, +137% net sales, run 312153786433430 |
+| INC-001 new control | duplicate_file alert naming both files, run 832571894396106 (after an ARITHMETIC_OVERFLOW fix) |
+| INC-002 impact | Gold lost 15 Nov 2011: £57,972.72, 3,383 lines, run 632370597984140 |
+| INC-002 new control | T04 passed clean (run 321293600252369, worst 0.058824); failed the replay (run 666831331941965, 0.993033); Gold kept the day |
+| Restores | stream 1,044,848 rows, 604 files; Bronze 15 Nov no negative prices; gate 34,352 quarantined |
+
+**Learned**
+- Simulated incidents aimed at a control's weakest assumption find gaps that normal runs never show.
+- A total can look healthy while a slice consumers rely on is broken; gate on the slices.
+- A control is proven only by catching the failure it exists for, and by staying quiet on clean data.
+- Missing data can look like normal data.
+
+**Next**
+- CI and the bundle (plan, 15 Dec): pull requests, tests on the rules file and generator, dev and prod targets, evidence checks as a gate before prod.
