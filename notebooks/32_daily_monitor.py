@@ -4,7 +4,7 @@
 # environment_version = "6"
 # ///
 # MAGIC %md
-# MAGIC # Daily monitor for the streaming Bronze feed (plan, 11 Dec), version 2
+# MAGIC # Daily monitor for the streaming Bronze feed (plan, 11 Dec), version 2.1
 # MAGIC Checks one business date in `retail.bronze.transactions_stream` and appends one row per check to
 # MAGIC `retail.dq.monitor_results`, and a numeric profile to `retail.dq.monitor_profile` (append only, sql/27).
 # MAGIC Every row carries `monitor_version`, so a change to a check or threshold is itself evidence.
@@ -14,6 +14,7 @@
 # MAGIC | freshness | a trading day must have data; a closed day must not (trading calendar, D018) |
 # MAGIC | file_layout | the day's file header has exactly the expected 8 columns (catches a dropped column) |
 # MAGIC | rescued_rows | any rows in `_rescued_data`: the source changed its layout (F043) |
+# MAGIC | duplicate_file | more than one file for the date, or a file with the same content as another (v2.1, after INC-001) |
 # MAGIC | column_completeness | a column that is normally full arrives empty (customer_id excluded: optional by design, D007; its mix is psi_customer_present) |
 # MAGIC | volume_rows, volume_sales | against the median of the last 4 same weekdays, adjusted by last year's seasonal rise for the same week; ±30% warn, ±50% alert. Sales = net sales as D024 defines them (product sales + returns + discounts) |
 # MAGIC | outlier_share | share of lines outside the trailing 90 days' mean ± 3 sd for quantity or price (D030); warn above twice the usual |
@@ -30,7 +31,7 @@
 import re, math
 from datetime import datetime, timezone
 
-MONITOR_VERSION = "v2"
+MONITOR_VERSION = "v2.1"
 CHECK_DATE = "2011-12-01"   # interactive runs
 
 def job_parameter(name):
@@ -120,6 +121,35 @@ for f in day_files:
     add("file_layout", len(header), len(EXPECTED), len(EXPECTED), len(EXPECTED), "pass" if ok else "alert",
         f"{f.name}: expected columns present" if ok
         else f"{f.name}: missing {missing or 'none'}; unexpected {extra or 'none'}")
+
+# COMMAND ----------
+
+# 3d. Duplicate files (added v2.1 after INC-001): Auto Loader loads a file once by name, not by content.
+#     Alert if a business date has more than one file, or if any file for the date has the same content signature
+#     (row count and an order-independent hash of every row) as another file in the stream.
+sig = spark.sql("""
+  SELECT _source_file,
+         COUNT(*) AS n,
+         SUM(xxhash64(invoice, stock_code, description, quantity, invoice_date, price, customer_id, country)) AS h
+  FROM retail.bronze.transactions_stream GROUP BY _source_file""")
+sig.createOrReplaceTempView("file_signatures")
+today_files = [r["_source_file"] for r in spark.sql(f"""
+  SELECT DISTINCT _source_file FROM retail.bronze.transactions_stream
+  WHERE substring(invoice_date, 1, 10) = '{check_date}'""").collect()]
+twins = spark.sql(f"""
+  SELECT a._source_file AS file, b._source_file AS same_as
+  FROM file_signatures a JOIN file_signatures b
+    ON a.n = b.n AND a.h = b.h AND a._source_file < b._source_file
+  WHERE a._source_file IN ({", ".join("'" + f.replace("'", "''") + "'" for f in today_files) or "''"})
+     OR b._source_file IN ({", ".join("'" + f.replace("'", "''") + "'" for f in today_files) or "''"})""").collect()
+if not has_data:
+    add("duplicate_file", 0, 1, 0, 1, "pass", "No data for the check date")
+elif len(today_files) > 1 or twins:
+    pairs = "; ".join(f"{t['file']} = {t['same_as']}" for t in twins) or "none identical"
+    add("duplicate_file", len(today_files), 1, 1, 1, "alert",
+        f"{len(today_files)} files for this date: {', '.join(sorted(today_files))}. Identical content: {pairs}")
+else:
+    add("duplicate_file", 1, 1, 1, 1, "pass", f"One file for this date ({today_files[0]}); no other file has the same content")
 
 # COMMAND ----------
 

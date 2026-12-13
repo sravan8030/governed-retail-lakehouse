@@ -15,7 +15,7 @@ Two incidents were simulated on purpose (plan, 14 Dec) to test detection, triage
 Classification rules:
 
 1. Reached consumers means Sev 1, whatever the volume.
-2. A critical data element (CDE) or PII involved raises the tier by one.
+2. A critical data element (CDE) or PII involved raises the tier by one, but only to Sev 1 when the data has reached consumers (wording corrected 13 Dec during INC-001 triage).
 3. A monitor alert is not automatically Sev 1: an alert on the feed that the gate contains is Sev 2.
 4. The tier is set at triage and can change as impact becomes clear; every change is logged with its reason.
 
@@ -36,3 +36,59 @@ Classification rules:
 
 | ID | Date | Title | Tier | Detected by | Time to detect | Time to resolve | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| INC-001 | 2026-12-13 | A day's file resent under a new name loaded twice (simulated) | Sev 2 | DQ-08 monitor volume checks | 3 min 14 s | 22 min (to verified fix) | Closed; one action open |
+
+## INC-001: a day's file resent under a new name loaded twice (simulated)
+
+**Summary**: the source resent 2 Dec 2011 as `transactions_2011-12-02_resend.csv`. Auto Loader loaded it as a new file, doubling the day in the streaming Bronze and in one downstream table. The monitor's volume checks alerted on the first scheduled run; the file was removed and the pipeline fully refreshed. No consumer was affected.
+
+**Tier**: Sev 2. Nothing reached consumers: the stream feeds only the AUTO CDC comparison tables, which have no analyst grant (D031, D032). Quantity and price are CDEs, which under the first wording of rule 2 would have made it Sev 1; the rule was corrected during triage so that a CDE raises the tier to Sev 1 only when data has reached consumers.
+
+**Timeline (UTC, 13 Dec 2026)**
+
+| Time | Event |
+| --- | --- |
+| 13:44:25 | Resend placed in `landing/feed` (planted) |
+| ~13:46 | Scheduled run of `feed_monitor_daily` (run 312153786433430) starts |
+| 13:46:56 | Resend loaded into `retail.bronze.transactions_stream` |
+| 13:47:39 | Monitor writes alerts: volume_rows, volume_sales (detected) |
+| ~13:50 | Triage: impact by lineage, tier set to Sev 2, rule 2 corrected |
+| 13:56:37 | Resend removed from the landing folder (contained) |
+| 13:57 to 14:00 | `bronze_stream` Full refresh all (fixed) |
+| ~14:06 | Re-check run 894314814166488 for 2 Dec (verified) |
+
+**Detection**: DQ-08 volume checks, monitor v2. Lines 5,760 vs 2,551 expected (+126%, alert); net sales £111,214 vs £46,971 (+137%, alert). Time to detect: 3 min 14 s from the file landing, which is one scheduled run.
+
+**Impact**
+
+| Object | Effect | Evidence |
+| --- | --- | --- |
+| `bronze.transactions_stream` | 2 Dec loaded twice: 2,880 + 2,880 lines | rows by `_source_file` |
+| `silver.product_description_events` | 2 Dec events doubled: 5,652 instead of 2,826 | count by date; lineage system table |
+| `gold.dim_product_cdc` | No change: identical events are not changes in a type 2 history | 9,660 versions before and after the clean rebuild |
+| Silver, Gold sales, `daily_sales` | Not affected: they read the batch Bronze | D031 |
+
+**Root cause**: source process (a resend under a new name) meeting a platform behaviour: Auto Loader recognises files by name and path, not content, so "each file loaded once" does not mean "each record loaded once".
+
+**Fix**: removed the resent file, then Full refresh of `bronze_stream`, which rebuilt the stream and both downstream tables from the 604 daily files. Verified: 1,044,848 rows, 604 files, 0 resend rows; 2,826 events for 2 Dec; 9,660 CDC versions; monitor re-check of 2 Dec back to normal volumes.
+
+**What failed or was missing**
+
+- No check for a file whose content duplicates another. The monitor's file_layout check listed two files for 2 Dec and passed both: the clue was in the evidence, but no rule acted on it.
+- PSI checks could not see it: a duplicate has the same distribution, and v2's mix checks count distinct invoices, so doubled lines leave the mix unchanged.
+- Volume checks caught it only because the duplicate was a whole day. A resend of part of a day, or of a quiet Sunday into a busy week, could fall inside the ±30% band.
+
+**Actions**
+
+| Action | Owner | Due | Status |
+| --- | --- | --- | --- |
+| Add a duplicate-file check to the monitor: more than one file for a business date, or two files with the same content signature, raises an alert | retail_data_engineers | 13 Dec 2026 | Built in notebook 32 (v2.1); proof run pending |
+| Correct severity rule 2 (CDE raises to Sev 1 only when consumers are reached) | retail_data_stewards | 13 Dec 2026 | Done |
+| Agree with the source that resends replace, not add to, the original file; record in the data contract | retail_data_owners | 17 Dec 2026 (contract) | Open |
+
+**Lessons**
+
+- Exactly once per file is not exactly once per record; content needs its own check.
+- Evidence that nobody tests is not a control: the two files were listed and passed.
+- Distribution checks are blind to duplication by design; volume and content checks are needed alongside them.
+
