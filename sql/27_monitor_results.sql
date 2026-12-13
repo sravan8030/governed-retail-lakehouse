@@ -48,3 +48,14 @@ SHOW TBLPROPERTIES retail.dq.monitor_profile ('delta.appendOnly');      -- expec
 -- Step 4. After a few days are checked: the monitor's view, newest first
 -- SELECT check_date, check_name, metric_value, baseline, lower_bound, upper_bound, status, detail
 -- FROM retail.dq.monitor_results ORDER BY check_date DESC, check_name;
+
+-- Step 5 (13 Dec). Version the monitor: every row says which version of the checks produced it (D032).
+-- Rows written before this are version 1 (monitor_version NULL). Adding a column is allowed on an append-only table.
+ALTER TABLE retail.dq.monitor_results ADD COLUMN monitor_version STRING COMMENT 'Version of the monitor checks that wrote the row; NULL = v1 (before 13 Dec)';
+ALTER TABLE retail.dq.monitor_profile ADD COLUMN monitor_version STRING COMMENT 'Version of the monitor that wrote the row; NULL = v1 (before 13 Dec)';
+
+-- Step 6. Version 1 against version 2 for the replay, one row per date
+-- SELECT check_date, coalesce(monitor_version, 'v1') AS version,
+--        COUNT_IF(status = 'pass') AS pass, COUNT_IF(status = 'warn') AS warn, COUNT_IF(status = 'alert') AS alert
+-- FROM retail.dq.monitor_results WHERE check_date BETWEEN '2011-12-01' AND '2011-12-09'
+-- GROUP BY 1, 2 ORDER BY 1, 2;
