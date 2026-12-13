@@ -82,7 +82,7 @@ Classification rules:
 
 | Action | Owner | Due | Status |
 | --- | --- | --- | --- |
-| Add a duplicate-file check to the monitor: more than one file for a business date, or two files with the same content signature, raises an alert | retail_data_engineers | 13 Dec 2026 | Built in notebook 32 (v2.1); proof run pending |
+| Add a duplicate-file check to the monitor: more than one file for a business date, or two files with the same content signature, raises an alert | retail_data_engineers | 13 Dec 2026 | Done: notebook 32 v2.1. Proven on run 832571894396106 with the resend planted again: duplicate_file alert naming both files as identical. Its first attempt failed with ARITHMETIC_OVERFLOW (64-bit hash sum; fixed by summing as DECIMAL(38,0)), then succeeded on repair |
 | Correct severity rule 2 (CDE raises to Sev 1 only when consumers are reached) | retail_data_stewards | 13 Dec 2026 | Done |
 | Agree with the source that resends replace, not add to, the original file; record in the data contract | retail_data_owners | 17 Dec 2026 (contract) | Open |
 
@@ -91,4 +91,5 @@ Classification rules:
 - Exactly once per file is not exactly once per record; content needs its own check.
 - Evidence that nobody tests is not a control: the two files were listed and passed.
 - Distribution checks are blind to duplication by design; volume and content checks are needed alongside them.
+- A new control is not done until it has caught the failure it exists for: this one failed on its first run.
 
