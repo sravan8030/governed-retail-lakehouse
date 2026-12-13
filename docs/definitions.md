@@ -24,6 +24,7 @@ Status: **reviewed 2026-11-11**. Definitions are taken from profiling evidence (
 | Transaction country | The country recorded on the invoice line. The only country used for geographic reporting | `country` + country reference table | F022, F023 |
 | Customer country | The transaction country on the customer's most recent invoice. Descriptive only | Derived | F023 *Open:* 13 conflicting IDs |
 | Trading day | A day on which the business is expected to trade: not a Saturday, not a UK bank holiday, not within the Christmas shutdown (24–31 Dec). Loaded from the trading calendar, not calculated | Trading calendar | F015 |
+| Business date | The calendar date a line belongs to: the date part of the invoice date and time. Every line has one, whether or not the shop was trading that day. Not the banking sense of "business day" (a Monday to Friday settlement day): this retailer trades on Sundays and is closed on Saturdays, so open days are called trading days | `invoice_date` | D018 |
 | Product description | The single description chosen for a stock code: the most frequent cleaned description on its product sales | Derived | F014, F024 |
 
 ## 2. Critical data elements
