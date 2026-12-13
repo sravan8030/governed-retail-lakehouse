@@ -262,3 +262,9 @@ dataset_checks:
     dimension: completeness
     expression: "quarantine_rows / bronze_rows <= 0.05"
     rationale: About 3.2% is expected on this data (almost all F008 duplicates). Above 5% stops promotion to Gold. Threshold to agree with the data owner.
+
+  - id: T04
+    name: quarantine_rate_per_day
+    dimension: completeness
+    expression: "max over business dates of quarantine_rows / bronze_rows, excluding source_overlap, <= 0.15"
+    rationale: T03 is measured over the whole table, so one bad day hides inside a million good rows (INC-002, 15 Nov 2011 lost from Gold at 3.54% overall). Per day, the worst normal rate is 5.9% (16 Jan 2011, 646 lines); 15% leaves a wide margin. source_overlap is excluded because it removes the old file's 1 to 9 Dec 2010 copies by design (D022).

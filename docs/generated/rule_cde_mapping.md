@@ -48,3 +48,4 @@ Dataset `retail.silver.transactions`; owner retail_data_owners; steward retail_d
 | T01 | conservation | completeness | `bronze_rows = silver_rows + quarantine_rows` |
 | T02 | value_reconciles | accuracy | `bronze_value = silver_value + quarantine_value` |
 | T03 | quarantine_rate | completeness | `quarantine_rows / bronze_rows <= 0.05` |
+| T04 | quarantine_rate_per_day | completeness | `max over business dates of quarantine_rows / bronze_rows, excluding source_overlap, <= 0.15` |

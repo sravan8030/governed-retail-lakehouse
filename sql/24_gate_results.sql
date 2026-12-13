@@ -36,3 +36,12 @@ SHOW TBLPROPERTIES retail.dq.gate_results ('delta.appendOnly');      -- expect t
 
 -- Step 4. After the first row is written (notebook 26), prove an edit is refused. Expect an error, nothing deleted.
 -- DELETE FROM retail.dq.gate_results WHERE job_run_id = 'manual';
+
+-- Step 5 (13 Dec, after INC-002). T04: quarantine rate per business date. Rows written before this have NULL in
+-- the new columns (T04 did not exist). Adding columns is allowed on an append-only table.
+ALTER TABLE retail.dq.gate_results ADD COLUMNS (
+  worst_day      DATE         COMMENT 'T04: business date with the highest quarantined share (source_overlap excluded)',
+  worst_day_rate DECIMAL(9,6) COMMENT 'T04: that date''s quarantined lines / Bronze lines',
+  day_threshold  DECIMAL(9,6) COMMENT 'T04 limit used for this run (0.15)',
+  t04_pass       BOOLEAN      COMMENT 'T04 passed: no business date above day_threshold'
+);
