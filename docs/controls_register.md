@@ -40,6 +40,11 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | DQ-02 | Generated pipeline matches the rules file | No hand edits; the running rules are the approved rules | Guard | retail_data_engineers | Rerun generator, `git diff --exit-code pipelines/` | Identical, 1 Dec. Automated in CI on 15 Dec | D022 |
 | DQ-03 | Quarantine threshold (T03) | Promotion stops if more than 5% of Bronze rows are quarantined | Preventive once gated | retail_data_owners | sql/17 E3 | 3.22%, 1 Dec. Gate job on 8 Dec | D022 |
 | DQ-04 | Reference tables checked on load | Mapping tables are complete and consistent before Silver uses them | Preventive | retail_data_stewards | Constraints and checks in sql/12 to sql/15, sql/18 | Pass, 28 to 30 Nov | D018 to D021, D023 |
+| DQ-05 | Promotion gate job | Gold refreshes only when T01 to T03 pass; a refusal is logged with its numbers | Preventive | retail_data_owners | Job `silver_gold_gate`; `retail.dq.gate_results` (append only) | Passed; stopped 60,000 injected bad rows (8.37%), 7 Dec | D029 |
+| DQ-06 | Feed structure checks (file layout, rescued data, column completeness) | A source layout change is raised the day it arrives: dropped, added or renamed column, or a column sent empty | Detective | retail_data_engineers (feed), retail_data_owners (raise to source) | `notebooks/32_daily_monitor.py`; `retail.dq.monitor_results` (append only) | Pass on all replay days 1 to 9 Dec 2011; drift test caught added and renamed columns, 12 Dec | D031, D032, F043 |
+| DQ-07 | Feed freshness against the trading calendar | A missing file on a trading day, or data on a closed day, is raised | Detective | retail_data_engineers | `monitor_results` check `freshness` | Pass 1 to 9 Dec 2011, Saturday 3 Dec correctly closed | D018, D032 |
+| DQ-08 | Feed volume and value against the same weekday, season-adjusted | A truncated, duplicated or partial day is raised | Detective | retail_data_owners | `monitor_results` checks `volume_rows`, `volume_sales` | Caught the partial last day (9 Dec 2011: net sales −52%, lines −47%); still noisy in the Christmas peak (v2), tuning due 21 Dec | D032, F045 |
+| DQ-09 | Feed distribution shift (PSI) and outlier share | A change in the mix of countries, invoice types, customers, quantities or prices is raised | Detective | retail_data_stewards | `monitor_results` checks `psi_*`, `outlier_share`; `monitor_profile` | Mostly warns on small single-invoice shifts (v2); smoothing due 21 Dec | D030, D032, F045 |
 
 ## 4. Reconciliation
 
@@ -69,6 +74,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | Gap | Effect | Plan |
 | --- | --- | --- |
 | Controls run by hand | A control can be skipped | Gate job (8 Dec), monitor (11 Dec), CI (15 Dec) |
+| Monitor thresholds tuned on the days they were judged on | Its false-positive rate is not known | v3 (week-level seasonal factor, separate sales bands, PSI smoothing) validated on a holdout, 3 to 14 Oct 2011, with the dashboard (21 Dec) |
 | Pipelines owned and run by a person | Ownership exceptions; Gold readability depends on one person's access; analyst row-filter test can't be completed | Service principal (16 Dec), then certify `daily_sales` (F032) |
 | No contract for `daily_sales` | Consumers have no stated SLA or schema promise | ODCS contract (17 Dec) |
 | Manual lines and fees undefined | Part of other lines can't be classified as cost or revenue | Business owner question 6 |

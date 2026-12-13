@@ -673,3 +673,29 @@
 
 **Next**
 - Monitor: day-by-day replay of 1 to 9 Dec 2011 through Auto Loader, volume and freshness checks, and the rescued-data control from F043 (plan, 11 Dec).
+
+## 2026-12-13 (part 2): daily monitor
+
+**Done**
+- `sql/27`: `retail.dq.monitor_results` and `retail.dq.monitor_profile`, append only, versioned.
+- `notebooks/32_daily_monitor.py`: 12 checks plus a daily numeric profile (D032).
+- Job `feed_monitor_daily` (drop → load → monitor) replayed 1 to 9 Dec 2011, one run per day; job `monitor_recheck` (For each) re-checked all nine days with version 2 in one run.
+- Controls register: DQ-05 to DQ-09.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Traceability | One job run ID per replayed date; 30 Nov `manual` |
+| Closed day | Saturday 3 Dec 2011: freshness pass, no data expected |
+| v1 | 10 warns, 8 alerts over 9 days; 9 Dec false high alert from a metric that ignored cancellations |
+| v2 | 13 warns, 5 alerts; 9 Dec alerts low, the real partial day (net sales −52%, lines −47%) |
+
+**Learned**
+- A monitor metric must use the business definition, or it alerts on noise and hides the signal (F045).
+- Line-level mix swings with one large invoice; measure mix by invoice.
+- Tuning on the days you judge by is overfitting; validate on a holdout.
+- Versioning the checks makes tuning itself evidence.
+
+**Next**
+- Incidents: four severity tiers and two staged incidents from detection to post-mortem (plan, 14 Dec). Monitor v3 with the dashboard (21 Dec).
