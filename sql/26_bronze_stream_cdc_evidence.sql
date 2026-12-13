@@ -9,6 +9,13 @@ INSERT INTO retail.dq.control_exceptions VALUES
  ('CTL_OWNERSHIP_NO_PERSON', 'silver.product_description_events', 'Same as bronze.transactions_stream', 'retail_data_stewards', current_date(), date_add(current_date(), 30)),
  ('CTL_OWNERSHIP_NO_PERSON', 'gold.dim_product_cdc',              'Same as bronze.transactions_stream', 'retail_data_stewards', current_date(), date_add(current_date(), 30));
 
+-- Step 1b (found 13 Dec): the Gold part 2 tables from 5 Dec were never given ownership exceptions (sql/22 missed
+-- the step sql/19 had), so CTL_OWNERSHIP_NO_PERSON listed them. Record them the same way, then rerun the control: expect 0 rows.
+INSERT INTO retail.dq.control_exceptions VALUES
+ ('CTL_OWNERSHIP_NO_PERSON', 'gold.dim_product',               'Built by pipeline gold_sales; owner follows the pipeline owner. Service principal owner to be tested with the CI identity', 'retail_data_stewards', current_date(), date_add(current_date(), 30)),
+ ('CTL_OWNERSHIP_NO_PERSON', 'gold.product_description_alias', 'Same as gold.dim_product', 'retail_data_stewards', current_date(), date_add(current_date(), 30)),
+ ('CTL_OWNERSHIP_NO_PERSON', 'gold.dim_customer',              'Same as gold.dim_product', 'retail_data_stewards', current_date(), date_add(current_date(), 30));
+
 -- Step 2. Owner and steward tags, then rerun CTL_TAG_VOCABULARY (sql/08): expect 0 rows
 ALTER STREAMING TABLE retail.bronze.transactions_stream        SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');
 ALTER STREAMING TABLE retail.silver.product_description_events SET TAGS ('data_owner' = 'retail_data_owners', 'data_steward' = 'retail_data_stewards');

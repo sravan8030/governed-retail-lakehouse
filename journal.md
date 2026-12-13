@@ -649,3 +649,27 @@
 
 **Next**
 - AUTO CDC: product history (type 2) from the streaming Bronze, compared with `dim_product` (plan, 10 Dec, part 3).
+
+## 2026-12-13: AUTO CDC compared with the window-function history
+
+**Done**
+- `pipelines/bronze_stream/product_description_cdc.sql`: change events from the streaming Bronze (same filters and normalisation as dim_product) and `gold.dim_product_cdc` built with `AUTO CDC ... STORED AS SCD TYPE 2`.
+- `sql/26`: ownership exceptions and tags for the three pipeline-built tables, grants check, comparison queries.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Events | 993,524 lines, 4,728 codes, 5,375 code-description pairs |
+| AUTO CDC | 9,649 versions, 4,921 changes, 4,728 current rows |
+| Hand count (LAG, same order) | 4,921 changes: matches |
+| dim_product (monthly signal) | 5,180 versions, 437 changes, 407 codes with history |
+| Code 22952 | 129 CDC versions alternating 72 / 60 cake cases; 2 versions in dim_product |
+
+**Learned**
+- AUTO CDC is correct and still the wrong choice here: it keeps every switch between spellings in use at the same time. Define the change signal first (D027 addendum, F044).
+- The sequence column decides "newer", and ties must be broken deterministically; the versions are then stamped with that value, so plan for the dates consumers need.
+- A stream-static join looks up the reference table at load time; reclassifications need a Full refresh to reach history.
+
+**Next**
+- Monitor: day-by-day replay of 1 to 9 Dec 2011 through Auto Loader, volume and freshness checks, and the rescued-data control from F043 (plan, 11 Dec).
