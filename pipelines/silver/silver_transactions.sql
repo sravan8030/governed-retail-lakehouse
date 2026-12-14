@@ -183,4 +183,3 @@ AS SELECT
   source_file
 FROM transactions_checked
 WHERE size(quarantine_reasons) > 0;
--- hand edit
