@@ -1,0 +1,27 @@
+# CI: runs the checks in tests/ on every pull request and on every push to main.
+# Branch protection on main requires this check to pass before a pull request can merge.
+# Read-only: it needs no secrets and never touches the Databricks workspace.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules-and-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install check tools
+        run: pip install -r requirements-dev.txt
+      - name: Rules, generated files, D034 guard, notebooks
+        run: pytest -q -rf
