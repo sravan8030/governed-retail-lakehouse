@@ -5,6 +5,7 @@ data/
 
 # Python
 __pycache__/
+.pytest_cache/
 *.pyc
 .venv/
 .env
