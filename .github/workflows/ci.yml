@@ -24,4 +24,4 @@ jobs:
       - name: Install check tools
         run: pip install -r requirements-dev.txt
       - name: Rules, generated files, D034 guard, notebooks
-        run: pytest -q -rf
+        run: pytest -q -rf tests
