@@ -725,3 +725,43 @@
 
 **Next**
 - CI and the bundle (plan, 15 Dec): pull requests, tests on the rules file and generator, dev and prod targets, evidence checks as a gate before prod.
+
+## 2026-12-14: platform facts and source provenance
+
+**Done**
+- Region and time zone: the metastore is `aws:us-east-2` (assigned by Databricks on Free Edition); the session time zone defaults to UTC (F048).
+- Business date depends on the session time zone when derived from `invoice_ts`; measured, then decided to derive it once in Silver and pin UTC in job and pipeline config (F049, D034).
+- Non-human identities: a platform-created "Notebook System Service Principal" (`80a27285-c5dc-4e88-905d-35f9368d3c11`, home folder created 30 Oct 2026). Not listed under Identity and access (0 service principals); no grants or ownership on `retail` at catalog, schema or table level. Catalog-level grants on `retail` are held by groups only. "Add service principal" is available, to be tested on 16 Dec.
+- Source provenance: recorded a SHA-256 checksum of the original source file in the landing volume.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| `current_metastore()` | `aws:us-east-2:e26379e8-0a48-43fd-9b5b-9b067ca93ac2` |
+| 8 / 9 Dec 2011 lines by `to_date(invoice_ts)` | UTC 4,907 / 1,626; Asia/Kolkata 4,665 / 1,881 |
+| Lines at or after 18:30 UTC (change date in IST) | 16,237 lines on 122 days |
+| Service principal grants and ownership on `retail` | 0 rows (catalog, schema, table) |
+| SHA-256 of `/Volumes/retail/bronze/landing/online_retail_II.xlsx` | `bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980` |
+
+**Learned**
+- Data lives in a regional metastore; workspaces are attached to it and see its catalogs. Binding narrows which workspaces see a catalog; grants decide who can read it. Across metastores, data moves only by sharing (`samples` arrives that way).
+- A TIMESTAMP is an instant; the session time zone changes how it is shown and what `to_date()` returns.
+- Provenance needs evidence: what file, from where, when, and its checksum.
+
+**Source provenance**
+
+| Item | Value |
+| --- | --- |
+| Source | UCI Machine Learning Repository, dataset 502 "Online Retail II" (https://archive.ics.uci.edu/dataset/502/online+retail+ii), DOI 10.24432/C5CG6D, creator Daqing Chen, donated 20 Sep 2019 |
+| Source row count | 1,067,371 instances, equal to the Bronze total reconciled on 2 Nov |
+| Downloaded | `online+retail+ii.zip` (43.5 MB), 1 Nov 2026 23:52 IST, to `D:\SK\projects\LakeHouse_working_dir\raw_data` |
+| Extracted | `online_retail_II.xlsx` (43.5 MB), file date 2 Nov 2026 12:42 IST |
+| Uploaded | Catalog Explorer, "Upload to this volume", to `/Volumes/retail/bronze/landing/` |
+| SHA-256 in the volume | `bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980` |
+| SHA-256 of the local copy | identical (`certutil -hashfile`, 14 Dec 2026): the volume holds the downloaded file unchanged |
+| Licence | Creative Commons Attribution 4.0 International (CC BY 4.0): sharing and adaptation allowed for any purpose with credit to the source |
+
+**Next**
+- Credit the source (dataset, creator, DOI, licence) in the README and in any shared or published data (22 and 23 Dec).
+
