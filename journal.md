@@ -765,3 +765,33 @@
 **Next**
 - Credit the source (dataset, creator, DOI, licence) in the README and in any shared or published data (22 and 23 Dec).
 
+## 2026-12-14 (part 2): CI and branch protection
+
+**Done**
+- `tests/test_rules_and_code.py`: 38 checks. Rules file valid, and the validator rejects 7 kinds of broken rule; generated pipeline SQL, DQX checks and CDE mapping match the rules file (DQ-02); every rule reaches the pipeline; no date derived from `invoice_ts` outside Silver (D034); every `.py` compiles; notebooks keep the workspace format.
+- `.github/workflows/ci.yml`: runs the checks on every pull request and push to `main`; read-only, no secrets. `requirements-dev.txt`, `pytest.ini`.
+- `pgms/Excel_to_CSV.py` rewritten as notebook source (same logic): the first thing CI caught.
+- Ruleset `protect-main`: pull request required, check `rules-and-code` required and up to date, merge commits only, no force push or deletion, no bypass (D035).
+- PR #1 merged as 9d9df94.
+
+**Evidence**
+
+| Check | Commit | Result |
+| --- | --- | --- |
+| First CI run | 5f53edb | Fail: pytest collected notebook `31_schema_drift_test.py` (F050) |
+| Collect from `tests/` only | 176c6c5 | Pass, 38 checks |
+| Actions on Node 24 (checkout v6, setup-python v6) | e8f789a | Pass, no deprecation warning |
+| Red test: hand edit to generated SQL | ea9e122 | Fail as intended: 1 failed / 37 passed, names the file and the fix |
+| Revert of the red test | 15a2297 | Pass |
+| Direct push to `main` | 3979af1 (local, discarded) | Rejected: GH013, pull request required, check `rules-and-code` expected |
+| Merge | 9d9df94 | PR #1 merged with 1 check passed |
+
+**Learned**
+- A branch is a version of the whole folder, not a folder; `main` changes only by an approved pull request.
+- CI on a clean machine finds what a local run hides (a test pattern, a file that only worked as notebook cells).
+- A control is proven by a red run and a green run, recorded by commit.
+- Protection that exempts the admin is not protection; leave the bypass list empty.
+- Order matters: merge, then pull, then delete the branch.
+
+**Next**
+- Bundle (`databricks.yml`) with dev and prod targets, UTC pinned in job and pipeline config (D034), evidence gate before prod.
