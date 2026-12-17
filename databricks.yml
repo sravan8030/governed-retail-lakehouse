@@ -33,12 +33,13 @@ sync:
 # Who can see or change the jobs, pipelines and the deployed files. Only the deploying identity has
 # CAN_MANAGE, and it uses it only through `bundle deploy`. Today that is a person; when CI deploys as the
 # service principal (step 2), the service principal takes CAN_MANAGE and this line goes (D037).
-# The run-as service principal needs to read the deployed notebooks and SQL.
+# The run-as service principal needs CAN_RUN: a job task starts its pipeline as the job's run-as identity,
+# so CAN_VIEW was refused at the first run (F052). CAN_RUN also lets it read the deployed notebooks and SQL.
 permissions:
   - user_name: sravan8030@gmail.com
     level: CAN_MANAGE
   - service_principal_name: 42038da6-b58c-4b11-b8e2-b4a8ca440310
-    level: CAN_VIEW
+    level: CAN_RUN
   - group_name: retail_data_stewards
     level: CAN_VIEW
 
