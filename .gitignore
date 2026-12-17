@@ -15,3 +15,7 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local exports and bundle state (never committed)
+_scratch/
+.databricks/

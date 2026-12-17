@@ -11,6 +11,8 @@ What they prove:
 4. Business date is derived from invoice_ts in one place only, the Silver pipeline (D034, F049).
 5. Every Python file compiles, and notebooks keep the format the workspace writes
    (no diff noise between the Git folder and the repo).
+6. The bundle (databricks.yml, resources/) points at files that exist, pins UTC in every pipeline and
+   every notebook a job runs (D034), deploys prod from main only, and never retries an evidence task (D036).
 """
 import copy
 import importlib.util
@@ -120,3 +122,51 @@ def test_notebook_format(path):
     text = read(path)
     assert text.startswith("# Databricks notebook source\n"), "first line must be '# Databricks notebook source'"
     assert not text.endswith("\n"), "the workspace saves notebooks without a final newline; remove it to avoid diffs"
+
+
+# ---------- 6. Bundle (D036) ----------
+
+RESOURCES = ROOT / "resources"
+UTC_PIN = 'spark.conf.set("spark.sql.session.timeZone", "UTC")'
+
+
+def _bundle(kind):
+    out = {}
+    for f in sorted(RESOURCES.glob("*.yml")):
+        out.update((yaml.safe_load(f.read_text(encoding="utf-8")).get("resources") or {}).get(kind) or {})
+    return out
+
+
+def _notebook_tasks():
+    for job_key, job in _bundle("jobs").items():
+        for t in job["tasks"]:
+            if "notebook_task" in t:
+                yield job_key, t
+
+
+def test_prod_deploys_from_main_only():
+    prod = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["targets"]["prod"]
+    assert prod["mode"] == "production" and prod["git"]["branch"] == "main"
+
+
+@pytest.mark.parametrize("key", sorted(_bundle("pipelines")))
+def test_pipeline_pins_utc_and_files_exist(key):
+    p = _bundle("pipelines")[key]
+    assert p.get("configuration", {}).get("spark.sql.session.timeZone") == "UTC", "pin UTC (D034)"
+    for lib in p["libraries"]:
+        assert (RESOURCES / lib["file"]["path"]).resolve().is_file(), lib["file"]["path"]
+
+
+@pytest.mark.parametrize("job_key, task", list(_notebook_tasks()), ids=lambda v: v if isinstance(v, str) else v["task_key"])
+def test_job_notebook_exists_and_pins_utc(job_key, task):
+    path = (RESOURCES / task["notebook_task"]["notebook_path"]).resolve()
+    assert path.is_file(), f"{job_key}.{task['task_key']}: {path} missing"
+    assert UTC_PIN in read(path), f"{path.name} must pin UTC (D034)"
+
+
+def test_evidence_tasks_never_retry():
+    # Tasks that write evidence rows (gate results, monitor results) must not retry: one run, one row (D029).
+    for job_key, task in _notebook_tasks():
+        if task["task_key"] in {"dq_checks", "gate_stopped", "monitor"}:
+            assert task.get("max_retries") == 0, f"{job_key}.{task['task_key']} must not retry"
+

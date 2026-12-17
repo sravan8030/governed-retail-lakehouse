@@ -13,6 +13,7 @@
 
 # COMMAND ----------
 
+spark.conf.set("spark.sql.session.timeZone", "UTC")  # D034: dates never depend on who runs this
 # 1. Parameters: passed by the job; defaults let the notebook run on its own for testing
 dbutils.widgets.text("job_run_id", "manual")
 dbutils.widgets.text("threshold", "0.05")

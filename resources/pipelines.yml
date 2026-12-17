@@ -1,0 +1,52 @@
+# The three Lakeflow declarative pipelines. Adopted from the UI (bind), so the IDs are unchanged.
+# Every pipeline pins the session time zone to UTC: business date never depends on the session (D034).
+# No `development:` flag: the target's `mode: production` sets it (the field is deprecated in bundles).
+resources:
+  pipelines:
+
+    silver_transactions:          # 555c75cb-d13c-431e-af8d-38bfd558131a
+      name: silver_transactions
+      catalog: ${var.catalog}
+      schema: silver
+      serverless: true
+      photon: true
+      channel: CURRENT
+      continuous: false
+      configuration:
+        spark.sql.session.timeZone: UTC
+      root_path: ../pipelines/silver
+      libraries:
+        - file:
+            path: ../pipelines/silver/silver_transactions.sql   # generated from rules/ (D022); never edit by hand
+
+    gold_sales:                   # cf9456d2-0570-4f9f-8a97-d373ccc05f33
+      name: gold_sales
+      catalog: ${var.catalog}
+      schema: gold
+      serverless: true
+      photon: true
+      channel: CURRENT
+      continuous: false
+      configuration:
+        spark.sql.session.timeZone: UTC
+      root_path: ../pipelines/gold
+      libraries:
+        - file:
+            path: ../pipelines/gold/gold_sales.sql
+
+    bronze_stream:                # 8c02db44-5d42-46f3-bc48-8b21e956961b
+      name: bronze_stream
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      photon: true
+      channel: CURRENT
+      continuous: false
+      configuration:
+        spark.sql.session.timeZone: UTC
+      root_path: ../pipelines/bronze_stream
+      libraries:
+        - file:
+            path: ../pipelines/bronze_stream/bronze_transactions_stream.sql
+        - file:
+            path: ../pipelines/bronze_stream/product_description_cdc.sql

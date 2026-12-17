@@ -1,0 +1,43 @@
+# Databricks Asset Bundle: the jobs and pipelines of the governed retail lakehouse, as code (D036).
+#
+#   databricks bundle validate -t prod
+#   databricks bundle deploy   -t prod      # from main only, after the pull request merged
+#
+# The resources were built in the UI first and adopted with `databricks bundle deployment bind`,
+# so they keep their IDs and run history. From adoption on they change only through Git and deploy.
+# Only prod is built: Free Edition has one workspace, and every pipeline and notebook names the
+# `retail` catalog directly. The dev target is designed in docs/ci_design.md, not built.
+bundle:
+  name: governed-retail-lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog the pipelines publish to (the SQL still names `retail` directly; see docs/ci_design.md)
+    default: retail
+
+# Upload only what jobs and pipelines run: the deployed copy is the code prod executes.
+sync:
+  exclude:
+    - docs/**
+    - tests/**
+    - sql/**
+    - contracts/**
+    - .github/**
+    - journal.md
+    - requirements-dev.txt
+    - pytest.ini
+
+targets:
+  prod:
+    mode: production
+    default: true
+    workspace:
+      host: https://dbc-a7839efa-4c54.cloud.databricks.com
+      root_path: /Workspace/Users/sravan8030@gmail.com/.bundle/${bundle.name}/${bundle.target}
+    git:
+      branch: main          # production mode refuses to deploy from any other branch
+    run_as:
+      user_name: sravan8030@gmail.com   # a service principal replaces this (16 Dec)
