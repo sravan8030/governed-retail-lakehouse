@@ -30,6 +30,18 @@ sync:
     - requirements-dev.txt
     - pytest.ini
 
+# Who can see or change the jobs, pipelines and the deployed files. Only the deploying identity has
+# CAN_MANAGE, and it uses it only through `bundle deploy`. Today that is a person; when CI deploys as the
+# service principal (step 2), the service principal takes CAN_MANAGE and this line goes (D037).
+# The run-as service principal needs to read the deployed notebooks and SQL.
+permissions:
+  - user_name: sravan8030@gmail.com
+    level: CAN_MANAGE
+  - service_principal_name: 42038da6-b58c-4b11-b8e2-b4a8ca440310
+    level: CAN_VIEW
+  - group_name: retail_data_stewards
+    level: CAN_VIEW
+
 targets:
   prod:
     mode: production
@@ -40,4 +52,6 @@ targets:
     git:
       branch: main          # production mode refuses to deploy from any other branch
     run_as:
-      user_name: sravan8030@gmail.com   # a service principal replaces this (16 Dec)
+      # retail-deployer: member of retail_data_engineers, pii_readers and retail_all_regions (D037).
+      # The application ID is an identifier, not a secret.
+      service_principal_name: 42038da6-b58c-4b11-b8e2-b4a8ca440310
