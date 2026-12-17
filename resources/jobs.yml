@@ -1,0 +1,86 @@
+# The two jobs. Adopted from the UI (bind), so the IDs and run history are unchanged.
+# Notebooks run from the bundle's deployed copy, not from the workspace Git folder.
+# Evidence tasks never retry: a retry could write a second evidence row for one run (D029).
+resources:
+  jobs:
+
+    silver_gold_gate:             # 192142528763907
+      name: silver_gold_gate
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      email_notifications:
+        no_alert_for_skipped_runs: false
+      parameters:
+        - name: threshold
+          default: "0.05"
+        - name: job_run_id
+          default: "{{job.run_id}}"
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "6"
+      tasks:
+        - task_key: silver_build
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.silver_transactions.id}
+        - task_key: dq_checks
+          depends_on:
+            - task_key: silver_build
+          max_retries: 0
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/26_gate_checks.py
+        - task_key: gate
+          depends_on:
+            - task_key: dq_checks
+          condition_task:
+            left: "{{tasks.dq_checks.values.gate_pass}}"
+            op: EQUAL_TO
+            right: "true"
+        - task_key: gold_build
+          depends_on:
+            - task_key: gate
+              outcome: "true"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.gold_sales.id}
+        - task_key: gate_stopped
+          depends_on:
+            - task_key: gate
+              outcome: "false"
+          environment_key: Default
+          max_retries: 0
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/27_gate_stopped.py
+
+    feed_monitor_daily:           # 618606282946675
+      name: feed_monitor_daily
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      email_notifications:
+        no_alert_for_skipped_runs: false
+      parameters:
+        - name: job_run_id
+          default: "{{job.run_id}}"
+        - name: through_date
+          default: "2011-12-09"
+      tasks:
+        - task_key: drop_files
+          notebook_task:
+            notebook_path: ../notebooks/30_drop_feed_files.py
+        - task_key: load
+          depends_on:
+            - task_key: drop_files
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bronze_stream.id}
+        - task_key: monitor
+          depends_on:
+            - task_key: load
+          max_retries: 0
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/32_daily_monitor.py

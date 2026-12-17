@@ -14,6 +14,7 @@
 
 # COMMAND ----------
 
+spark.conf.set("spark.sql.session.timeZone", "UTC")  # D034: dates never depend on who runs this
 THROUGH = "2009-12-14"   # interactive runs: last day to "receive"
 
 def job_parameter(name):

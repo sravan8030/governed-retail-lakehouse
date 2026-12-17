@@ -10,6 +10,7 @@
 
 # COMMAND ----------
 
+spark.conf.set("spark.sql.session.timeZone", "UTC")  # D034: dates never depend on who runs this
 dbutils.widgets.text("job_run_id", "manual")
 job_run_id = dbutils.widgets.get("job_run_id")
 evidence = spark.sql(f"""

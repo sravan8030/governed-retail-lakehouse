@@ -27,6 +27,7 @@
 
 # COMMAND ----------
 
+spark.conf.set("spark.sql.session.timeZone", "UTC")  # D034: dates never depend on who runs this
 # 1. Which date, which run
 import re, math
 from datetime import datetime, timezone
