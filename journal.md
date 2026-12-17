@@ -795,3 +795,32 @@
 
 **Next**
 - Bundle (`databricks.yml`) with dev and prod targets, UTC pinned in job and pipeline config (D034), evidence gate before prod.
+
+## 2026-12-17: bundle, prod adopted
+
+**Done**
+- `databricks.yml` and `resources/` (2 jobs, 3 pipelines) written from the exported definitions; prod target only, `mode: production`, deploy from `main` (D036).
+- UTC pinned in every pipeline's configuration and in the 4 job notebooks (D034). CI: 9 bundle checks (47 in all).
+- PR #3 merged; on `main`: validate, 5 binds, deploy, gate job run, branch-guard test.
+- Dev target designed, not built: `docs/ci_design.md`.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| `bundle validate -t prod` | OK after removing the deprecated `development` field (3 warnings, then 0) |
+| Binds | 5 plans, updates only: UTC configuration, bundle ownership, paths to `.bundle/…/prod/files`, default edition |
+| `bundle deploy -t prod` | 0 created, 5 changed, 0 deleted; 27 files |
+| Job notebook paths | `/Workspace/Users/sravan8030@gmail.com/.bundle/governed-retail-lakehouse/prod/files/notebooks/26_gate_checks`, `27_gate_stopped` |
+| Gate job run 770695644753440 | Success in 2 min 38 s; quarantine 0.032184, worst day 2011-01-16 at 0.058824, T04 and gate pass (same as 13 Dec) |
+| Deploy from `test-branch-guard` | Refused: not on the right Git branch, expected main |
+
+**Learned**
+- Bind adopts existing objects with their history; read its plan before confirming, and stop on any recreate.
+- `fetch` downloads; `pull` also moves your branch. Check `git status` before you trust the folder.
+- A guard that prints how to bypass it (`--force`) is not the control; who may deploy is.
+- Prod should run a deployed snapshot, not a Git folder anyone can pull or switch.
+
+**Next**
+- 16 Dec row: service principal as deployer and run-as identity, secrets, Terraform for grants and tags, CODEOWNERS.
+
