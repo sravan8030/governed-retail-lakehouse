@@ -859,3 +859,38 @@
 **Next**
 - Step 2: can the service principal have an OAuth secret on Free Edition? Then deploy on merge from CI.
 
+## 2026-12-18: deploy on merge as the service principal
+
+**Done**
+- GitHub environment `prod`: deployments from `main` only, required reviewer, administrator bypass off.
+- `.github/workflows/deploy.yml`: on push to `main`, rerun the checks, then (after approval) authenticate as `retail-deployer`, prove the identity from `bundle validate`, deploy, and run the gate job. CLI pinned to 1.32.0, setup action to a commit.
+- OAuth secret, 90 days, scopes `workspace`, `jobs`, `pipelines`, `access-management` at Full access; stored only in the environment.
+- Bundle root and state moved to the service principal's home; re-bound there (local cache set aside first).
+- One-time admin steps: bootstrap deploy to give the service principal CAN_MANAGE; `set-permissions` to make it owner of the two jobs. Pipelines stay owned by their creator (metastore owner is "System user").
+- Last step: only the service principal has CAN_MANAGE (D038); CI check that no person can manage prod.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Deploy #1 (PR #8 merge) | Waiting, then rejected at the approval gate; deploy job never ran |
+| Deploys #2 and #3 | Failed at validate: CLI could not get a token (asks for all-apis) |
+| Diagnostic | `all-apis`: 403 access_denied. First secret had only `bundle-deployments:read`, `unity-catalog:read` |
+| After scoped profile, before bootstrap | Deploy: no Edit permission on the pipelines (5 failed, 0 changed) |
+| After bootstrap | Permissions: token lacked `access-management` |
+| After the scope | Permissions: only workspace admins can change the owner |
+| Ownership | Jobs: `set-permissions` to the service principal. Pipelines: refused, "Only metastore admins can change pipeline owner"; metastore owner "System user" |
+| `bundle plan` from a clean checkout | 5 updates, 5 permission sets added, 0 deletes |
+| Final deploy run | `all-apis` 403; four scopes 200 granted; `User: 42038da6-b58c-4b11-b8e2-b4a8ca440310`; 0 created, 5 changed, 0 deleted; gate job run 809788466022212 success, 3 min 8 s |
+
+**Learned**
+- The deploying identity can't give itself deploy rights; the first grant is an admin's, then automation owns it.
+- A scoped secret needs the client to ask for those scopes; the default ask is everything.
+- Scopes and their levels are fixed when a secret is made: check them before Generate.
+- Merge and release are separate gates: code review and CI, then an approval before prod.
+- Change one thing at a time: the pipeline-owner fix was proven before human CAN_MANAGE was removed.
+
+**Next**
+- After this pull request deploys: confirm the person no longer has CAN_MANAGE on the jobs.
+- 16 Dec row remainder: Terraform for grants and tags; CODEOWNERS.
+
