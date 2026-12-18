@@ -900,7 +900,30 @@
 | Deploy #8 (PR #15) | Green, 4 min 19 s; afterwards `jobs get-permissions`: no person. The move to the bundle folder survives a deploy |
 | CODEOWNERS | Map by path with the intended group for each (D039, CH-08); CI checks paths and owners (52 checks). Not enforced: one maintainer |
 
+
+## 2026-12-18 (part 2): grants as code (Terraform)
+
+**Done**
+- Inventory of direct grants on `retail` from the `information_schema` privilege views (73 rows; 30 on `information_schema` left to the platform).
+- `infra/terraform/`: `grants.tf` (43 grants, 19 objects, authoritative, source script per object), `imports.tf`, `versions.tf` (profile `retail`); state and plans git-ignored, lock file committed (D040).
+- CI: `terraform` job runs `fmt -check` and `validate` on every pull request, no credentials.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| `terraform plan` before adoption | 19 to import, 0 to add, 0 to change, 0 to destroy |
+| Apply of the saved plan, then plan | No changes |
+| Red test: manual `GRANT SELECT` on `gold.daily_sales` to stewards | plan: 1 to change, the stewards' grant to be removed |
+| Apply of the saved plan | Grant removed; `SHOW GRANTS`: analysts' table grant only, stewards through the gold schema |
+
+**Learned**
+- Authoritative grants make the code the whole truth: drift shows, and a missing line would revoke, so plan first.
+- Adopt with import, like bundle bind: no grant changed to bring it under code.
+- `SHOW GRANTS` on a table mixes table and schema grants; read the ObjectType column.
+
 **Next**
-- Terraform for grants and tags with a drift check (afternoon).
+- 17 Dec row: ODCS contract for `gold.daily_sales`.
+- Later: schema owners and tags in Terraform; Terraform identity, remote state, scheduled drift check.
 - 16 Dec row remainder: Terraform for grants and tags; CODEOWNERS.
 

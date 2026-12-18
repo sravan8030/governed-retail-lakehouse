@@ -19,3 +19,10 @@ Thumbs.db
 # Local exports and bundle state (never committed)
 _scratch/
 .databricks/
+
+# Terraform: provider cache and state stay local (state can hold sensitive values)
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
