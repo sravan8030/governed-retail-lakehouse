@@ -42,10 +42,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: databricks/setup-cli@main     # TODO: pin to a release tag or commit SHA
-      - name: Who am I (must be the service principal)
-        run: databricks current-user me --output json | python3 -c "import json,sys; u=json.load(sys.stdin); print(u['userName'], u.get('displayName'))"
-      - name: Validate
-        run: databricks bundle validate -t prod
+      - name: Validate, and prove the deploying identity is the service principal
+        # The secret has no identity scope (access-management is high privilege), so `current-user me` is not used:
+        # validate prints the identity it authenticated as. Stop if it is anything but the client ID.
+        run: |
+          databricks bundle validate -t prod | tee validate.txt
+          grep -q "User: ${DATABRICKS_CLIENT_ID}" validate.txt || { echo "Deploying identity is not the service principal"; exit 1; }
       - name: Deploy
         run: databricks bundle deploy -t prod
       - name: Integration test, the gate job (Silver, checks T01 to T04, Gold)
