@@ -201,3 +201,16 @@ def test_no_person_can_manage_prod():
         for key, res in _bundle(kind).items():
             for p in res.get("permissions", []):
                 assert not ("user_name" in p and p["level"] != "IS_OWNER"), f"{kind}.{key}: person with {p['level']}"
+
+
+def test_codeowners_paths_exist_and_have_owners():
+    # Every path in CODEOWNERS names an owner and still exists, so a rename can't silently drop a reviewer (D039).
+    lines = [l.split() for l in read(ROOT / ".github" / "CODEOWNERS").split("\n") if l.strip() and not l.startswith("#")]
+    assert lines and lines[0][0] == "*", "first rule must be the default owner"
+    for parts in lines:
+        assert len(parts) >= 2 and all(o.startswith("@") for o in parts[1:]), f"no owner: {parts}"
+        if parts[0] != "*":
+            assert (ROOT / parts[0].strip("/")).exists(), f"CODEOWNERS path missing: {parts[0]}"
+    for must in ("/rules/", "/pipelines/gold/", "/sql/", "/databricks.yml", "/.github/"):
+        assert must in [p[0] for p in lines], f"{must} must have a code owner"
+
