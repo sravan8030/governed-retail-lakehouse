@@ -1,7 +1,7 @@
 # Databricks Asset Bundle: the jobs and pipelines of the governed retail lakehouse, as code (D036).
 #
 #   databricks bundle validate -t prod
-#   databricks bundle deploy   -t prod      # from main only, after the pull request merged
+#   databricks bundle deploy   -t prod      # from main only; done by GitHub Actions as the service principal
 #
 # The resources were built in the UI first and adopted with `databricks bundle deployment bind`,
 # so they keep their IDs and run history. From adoption on they change only through Git and deploy.
@@ -30,16 +30,15 @@ sync:
     - requirements-dev.txt
     - pytest.ini
 
-# Who can see or change the jobs, pipelines and the deployed files. Only the deploying identity has
-# CAN_MANAGE, and it uses it only through `bundle deploy`. Today that is a person; when CI deploys as the
-# service principal (step 2), the service principal takes CAN_MANAGE and this line goes (D037).
-# The run-as service principal needs CAN_RUN: a job task starts its pipeline as the job's run-as identity,
-# so CAN_VIEW was refused at the first run (F052). CAN_RUN also lets it read the deployed notebooks and SQL.
+# Who can see or change the jobs, pipelines and the deployed files (D037, D038).
+# The deployer has CAN_MANAGE and uses it only through `bundle deploy`. From 18 Dec the deployer is the service
+# principal, run from GitHub Actions (.github/workflows/deploy.yml). The person keeps CAN_MANAGE only until the
+# first CI deploy is proven; removing that line is the change that ends human deploys to prod.
 permissions:
   - user_name: sravan8030@gmail.com
     level: CAN_MANAGE
   - service_principal_name: 42038da6-b58c-4b11-b8e2-b4a8ca440310
-    level: CAN_RUN
+    level: CAN_MANAGE
   - group_name: retail_data_stewards
     level: CAN_VIEW
 
@@ -49,7 +48,9 @@ targets:
     default: true
     workspace:
       host: https://dbc-a7839efa-4c54.cloud.databricks.com
-      root_path: /Workspace/Users/sravan8030@gmail.com/.bundle/${bundle.name}/${bundle.target}
+      # Prod artifacts and the bundle's state live in the service principal's home, not a person's (D038).
+      # Moving the root starts with empty state: the five resources were re-bound here before the first deploy.
+      root_path: /Workspace/Users/42038da6-b58c-4b11-b8e2-b4a8ca440310/.bundle/${bundle.name}/${bundle.target}
     git:
       branch: main          # production mode refuses to deploy from any other branch
     run_as:

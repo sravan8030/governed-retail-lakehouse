@@ -176,3 +176,19 @@ def test_evidence_tasks_never_retry():
         if task["task_key"] in {"dq_checks", "gate_stopped", "monitor"}:
             assert task.get("max_retries") == 0, f"{job_key}.{task['task_key']} must not retry"
 
+
+def test_deploy_only_from_protected_environment():
+    # The prod secret is read only by the deploy job, through the GitHub environment `prod` (D038);
+    # the pull-request workflow never references a secret.
+    deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    on = deploy.get("on") or deploy.get(True)
+    assert on["push"]["branches"] == ["main"] and "pull_request" not in on
+    assert deploy["jobs"]["deploy-prod"]["environment"] == "prod"
+    assert "secrets." not in ci
+
+
+def test_bundle_root_not_in_a_person_home():
+    root = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["targets"]["prod"]["workspace"]["root_path"]
+    assert "@" not in root, "prod artifacts and state must not live in a person's folder (D038)"
+

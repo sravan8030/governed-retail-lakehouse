@@ -1,0 +1,52 @@
+# Deploy: after a merge to main, deploy the bundle to prod as the service principal retail-deployer,
+# then run the gate job as the integration test (D038).
+#
+# The OAuth secret lives only in the GitHub environment `prod`, which accepts deployments from main only and
+# needs a reviewer's approval. Pull requests never see it: ci.yml stays secret-free (D035).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false     # never cancel a deploy half-way; queue the next one
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Same checks as the pull request, on what is about to be deployed
+        run: pytest -q -rf tests
+
+  deploy-prod:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: prod
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: databricks/setup-cli@main     # TODO: pin to a release tag or commit SHA
+      - name: Who am I (must be the service principal)
+        run: databricks current-user me --output json | python3 -c "import json,sys; u=json.load(sys.stdin); print(u['userName'], u.get('displayName'))"
+      - name: Validate
+        run: databricks bundle validate -t prod
+      - name: Deploy
+        run: databricks bundle deploy -t prod
+      - name: Integration test, the gate job (Silver, checks T01 to T04, Gold)
+        run: databricks bundle run silver_gold_gate -t prod
