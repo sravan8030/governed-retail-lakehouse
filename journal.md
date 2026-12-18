@@ -824,3 +824,38 @@
 **Next**
 - 16 Dec row: service principal as deployer and run-as identity, secrets, Terraform for grants and tags, CODEOWNERS.
 
+## 2026-12-17 (late) to 2026-12-18: prod runs as a service principal
+
+**Done**
+- Service principal `retail-deployer` created; member of `retail_data_engineers`, `pii_readers` and `retail_all_regions`. Bundle `run_as` set to it; explicit bundle permissions (deployer CAN_MANAGE, service principal CAN_RUN, stewards CAN_VIEW) (D037).
+- Five failures fixed one at a time, each from its error message (F052): the `servicePrincipal.user` role for the deployer; CAN_RUN instead of CAN_VIEW (PR #6); schema-level SELECT for the engineers and USE SCHEMA on `governance` for `pii_readers`; EXECUTE on the row filter function (`sql/28`).
+- CI: prod must run as a service principal (48 checks).
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Deploy with run_as service principal | Refused: deployer lacked `servicePrincipal.user` on it; then deployed |
+| Run 401602308209386 | Failed: no Run permission on pipeline 555c75cb (CAN_VIEW); fixed by PR #6 |
+| First run after CAN_RUN | Pipeline initialisation failed: no SELECT on `silver.ref_stock_code` (job task showed Running for 10 min) |
+| `sql/28` step 3 | 11 schema privileges for the two groups, as intended |
+| Gold build | Failed on 4 filtered tables: no EXECUTE on `governance.filter_country`; granted (step 2b) |
+| Run 1099482812601248 (repaired) | Success: Silver 52 s, gate pass, Gold 1 min 22 s |
+| Gate row | Quarantine 0.032184, worst day 2011-01-16 at 0.058824, T04 and gate pass (unchanged) |
+| Analyst named grants on Gold | 8 of 8 |
+| Row filters on Gold | 4 of 4 (`filter_country`) |
+| Silver to Gold value | Difference 0.0000 |
+| Owners | 27 pipeline objects now owned by the service principal |
+| MD-01 without exceptions | Only the 3 `dq.audit_*` views person-owned (pipeline tables gone) |
+| MD-01 exceptions | 26 retired (expired, reason appended, history kept); 3 active, due 22 Feb 2027; so the control returns 0 rows |
+
+**Learned**
+- Removing the person from a run is the only way to find out what the run really needs.
+- Owning a schema is not reading it; using an identity is a separate right from creating it.
+- Changing a pipeline's run-as moves ownership of its tables.
+- Read the pipeline's own page when a job task runs long.
+- Never commit on `main`: branch first, even for a hotfix.
+
+**Next**
+- Step 2: can the service principal have an OAuth secret on Free Edition? Then deploy on merge from CI.
+

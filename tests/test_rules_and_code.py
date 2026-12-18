@@ -149,6 +149,12 @@ def test_prod_deploys_from_main_only():
     assert prod["mode"] == "production" and prod["git"]["branch"] == "main"
 
 
+def test_prod_runs_as_service_principal():
+    # Prod never runs with a person's rights (D037): run_as names a service principal, not a user.
+    run_as = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["targets"]["prod"]["run_as"]
+    assert "service_principal_name" in run_as and "user_name" not in run_as
+
+
 @pytest.mark.parametrize("key", sorted(_bundle("pipelines")))
 def test_pipeline_pins_utc_and_files_exist(key):
     p = _bundle("pipelines")[key]

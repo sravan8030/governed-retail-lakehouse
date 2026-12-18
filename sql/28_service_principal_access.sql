@@ -31,8 +31,40 @@ GRANT CREATE MATERIALIZED VIEW ON SCHEMA retail.dq TO `retail_data_engineers`;
 -- The key map is readable by pii_readers only (sql/16); the schema must be reachable too.
 GRANT USE SCHEMA ON SCHEMA retail.governance TO `pii_readers`;
 
+-- Step 2b. Added after the second run: Silver passed, Gold failed on all four filtered tables with
+--   Principal 'retail-deployer' does not have EXECUTE on Routine or Model 'retail.governance.filter_country'.
+-- The table owner attaches the row filter when the pipeline creates the table (WITH ROW FILTER in gold_sales.sql),
+-- so the owner needs EXECUTE on the filter function. Readers do not: the filter runs for them automatically.
+GRANT EXECUTE ON FUNCTION retail.governance.filter_country TO `retail_data_engineers`;
+
 -- Step 3. Verify: what the two groups hold on the retail schemas
 SELECT grantee, schema_name, privilege_type
 FROM retail.information_schema.schema_privileges
 WHERE grantee IN ('retail_data_engineers', 'pii_readers')
 ORDER BY grantee, schema_name, privilege_type;
+
+SELECT grantee, routine_name, privilege_type
+FROM retail.information_schema.routine_privileges
+WHERE routine_schema = 'governance'
+ORDER BY routine_name, grantee;
+
+-- Step 4 (18 Dec). Retire the MD-01 ownership exceptions for pipeline objects (D014, D037).
+-- Changing the pipelines' run-as moved ownership of everything they publish to retail-deployer, which is not a person,
+-- so CTL_OWNERSHIP_NO_PERSON no longer needs those exceptions. Expire them rather than delete them: the history stays.
+-- The three dq.audit_* views stay person-owned (Free Edition reason in sql/07) and keep their exceptions.
+-- 4a. Evidence before: the control without the exception filter lists only the three audit views.
+UPDATE retail.dq.control_exceptions
+SET review_by = date_sub(current_date(), 1),
+    reason    = concat(reason, ' | Retired 2026-12-18: owner is now service principal retail-deployer (D037)')
+WHERE control_id = 'CTL_OWNERSHIP_NO_PERSON'
+  AND object_name NOT LIKE 'dq.audit%'
+  AND review_by >= current_date();
+
+-- 4b. Verify: active exceptions for the control (expect only the three audit views)
+SELECT object_name, review_by, count(*) AS rows_on_record
+FROM retail.dq.control_exceptions
+WHERE control_id = 'CTL_OWNERSHIP_NO_PERSON' AND review_by >= current_date()
+GROUP BY object_name, review_by
+ORDER BY object_name;
+
+-- 4c. Rerun the control (sql/07, v2, with the exception filter): target 0 rows.
