@@ -1,0 +1,29 @@
+# CODEOWNERS: who must approve a change to each part of the repo (D039).
+#
+# In an enterprise each path below names a GitHub team that mirrors a data-governance group, and the ruleset on
+# `main` turns on "Require review from Code Owners", so a rule change can't merge without a steward's approval.
+# This is a one-person repo: every path names the one maintainer, and the requirement stays off, because GitHub
+# never lets an author approve their own pull request. The intended group for each path is in the comment above it.
+# Later lines win: put general paths first and specific ones after.
+
+# Default: everything not listed below. Intended: retail_data_engineers
+*                                   @sravan8030
+
+# Data quality rules and business definitions. Intended: retail_data_stewards
+/rules/                             @sravan8030
+/docs/definitions.md                @sravan8030
+/docs/rule_review_log.md            @sravan8030
+
+# Gold models and data contracts: what consumers rely on. Intended: retail_data_owners
+/pipelines/gold/                    @sravan8030
+/contracts/                         @sravan8030
+
+# Access, masking, ownership and identity grants. Intended: retail_data_stewards and retail_data_owners, both
+/sql/                               @sravan8030
+/docs/data_protection.md            @sravan8030
+/docs/controls_register.md          @sravan8030
+
+# Deployment, CI and this file: what can change prod. Intended: platform administrators
+/databricks.yml                     @sravan8030
+/resources/                         @sravan8030
+/.github/                           @sravan8030

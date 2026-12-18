@@ -897,7 +897,10 @@
 | Jobs moved to the bundle folder (`parent_path`, by admin) | Service principal IS_OWNER, stewards CAN_VIEW, admins inherited; no person |
 | `prod` folder sharing | retail-deployer Can Manage, stewards Can View, Admins inherited |
 
+| Deploy #8 (PR #15) | Green, 4 min 19 s; afterwards `jobs get-permissions`: no person. The move to the bundle folder survives a deploy |
+| CODEOWNERS | Map by path with the intended group for each (D039, CH-08); CI checks paths and owners (52 checks). Not enforced: one maintainer |
+
 **Next**
-- Next CI deploy: confirm `parent_path` stays (the bundle does not set it) and the person stays off the jobs.
+- Terraform for grants and tags with a drift check (afternoon).
 - 16 Dec row remainder: Terraform for grants and tags; CODEOWNERS.
 
