@@ -52,7 +52,22 @@ Effort: about a day and a half. Deferred to after Phase 1.
 | Region | Assigned: `aws:us-east-2` (F048) | Chosen for data residency |
 | Infrastructure | Grants and tags by SQL scripts | Terraform for catalogs, schemas, grants and tags, with a drift check |
 
-## 5. Open items
+## 5. Access as code (Terraform, 18 Dec)
+
+Bundles manage jobs and pipelines; Terraform manages who can use the data. `infra/terraform/grants.tf` declares all
+43 grants on the 19 governed objects in `retail`, one authoritative resource per object, adopted with `import` blocks.
+
+| Step | Control |
+| --- | --- |
+| Change a grant | Pull request to `grants.tf`; CI runs `terraform fmt -check` and `validate` |
+| Apply | `terraform plan -out`, review, `apply` of that saved plan; nothing else is applied |
+| Drift | `terraform plan` shows any grant made outside the code; red test on 18 Dec: detected and removed |
+
+What an enterprise adds: a separate identity for access changes (not the deploy identity, and not a person), state in a
+remote backend with locking, a scheduled drift `plan` that fails a workflow, and schema owners, tags and group
+membership in the same code.
+
+## 6. Open items
 
 - Service principal as the run-as and deploy identity; then remove the `--force` route by permissions (16 Dec).
 - Evidence gate in CI: after a deploy, run the gate job and fail the pipeline if `gate_results.gate_pass` is false.
