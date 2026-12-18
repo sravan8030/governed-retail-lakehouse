@@ -889,8 +889,15 @@
 - Scopes and their levels are fixed when a secret is made: check them before Generate.
 - Merge and release are separate gates: code review and CI, then an approval before prod.
 - Change one thing at a time: the pipeline-owner fix was proven before human CAN_MANAGE was removed.
+- Check effective permissions, including inherited ones: a removed right can come back through a folder.
+- Git Bash rewrites arguments that start with `/`: `export MSYS_NO_PATHCONV=1` for workspace paths.
+
+| Person's CAN_MANAGE removed (CI deploy) | 0 created, 7 changed (job permissions); gate run 50515093169364 success |
+| `jobs get-permissions` after it | Person still CAN_MANAGE, inherited from `/directories/1103234665382236` (the person's home folder, where the jobs were created) |
+| Jobs moved to the bundle folder (`parent_path`, by admin) | Service principal IS_OWNER, stewards CAN_VIEW, admins inherited; no person |
+| `prod` folder sharing | retail-deployer Can Manage, stewards Can View, Admins inherited |
 
 **Next**
-- After this pull request deploys: confirm the person no longer has CAN_MANAGE on the jobs.
+- Next CI deploy: confirm `parent_path` stays (the bundle does not set it) and the person stays off the jobs.
 - 16 Dec row remainder: Terraform for grants and tags; CODEOWNERS.
 
