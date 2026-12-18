@@ -33,7 +33,8 @@ locals {
       "retail_data_stewards"  = ["SELECT", "USE_SCHEMA"]
     }
     "retail.governance" = { # sql/28
-      "pii_readers" = ["USE_SCHEMA"]
+      "pii_readers"        = ["USE_SCHEMA"]
+      "retail_data_owners" = ["USE_SCHEMA"]
     }
     "retail.silver" = { # sql/07, sql/28
       "retail_data_engineers" = ["SELECT", "USE_SCHEMA"]
@@ -75,6 +76,9 @@ locals {
     }
     "retail.gold.product_description_alias" = { # sql/20, sql/22 (D025: named grants)
       "retail_data_analysts" = ["SELECT"]
+    }
+    "retail.governance.country_access" = { # 18 Dec: owners recertify regional access (AC-02)
+      "retail_data_owners" = ["SELECT"]
     }
     "retail.governance.customer_key_map" = { # sql/16 (D010)
       "pii_readers" = ["SELECT"]
