@@ -922,6 +922,13 @@
 - Adopt with import, like bundle bind: no grant changed to bring it under code.
 - `SHOW GRANTS` on a table mixes table and schema grants; read the ObjectType column.
 
+| Exercise: owners read `governance.country_access` (done by hand in `grants.tf`, PR #18) | First plan: schema change correct, but "Cannot import non-existent remote object" for the table (it had no grants, so nothing to import); `imports.tf` removed after adoption; plan 1 to add, 1 to change, 0 to destroy |
+| Apply from `main`, saved plan | 1 added, 1 changed, 0 destroyed; then No changes (20 objects managed) |
+| Least privilege | `SHOW GRANTS`: owners SELECT on `country_access`; `customer_key_map` still `pii_readers` only |
+
+- Import blocks are for adoption only: once the objects are in state, remove them, or every new grant is mistaken for an import.
+- A full access change: request, two lines with reasons, predicted plan, PR with the plan attached, merge, apply of the saved plan, verify.
+
 **Next**
 - 17 Dec row: ODCS contract for `gold.daily_sales`.
 - Later: schema owners and tags in Terraform; Terraform identity, remote state, scheduled drift check.
