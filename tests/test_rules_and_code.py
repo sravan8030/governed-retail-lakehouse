@@ -191,4 +191,3 @@ def test_deploy_only_from_protected_environment():
 def test_bundle_root_not_in_a_person_home():
     root = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["targets"]["prod"]["workspace"]["root_path"]
     assert "@" not in root, "prod artifacts and state must not live in a person's folder (D038)"
-

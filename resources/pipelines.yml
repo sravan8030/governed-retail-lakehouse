@@ -1,6 +1,8 @@
 # The three Lakeflow declarative pipelines. Adopted from the UI (bind), so the IDs are unchanged.
 # Every pipeline pins the session time zone to UTC: business date never depends on the session (D034).
 # No `development:` flag: the target's `mode: production` sets it (the field is deprecated in bundles).
+# Owner stays the creator: only a metastore admin can change a pipeline's owner on Free Edition, and a deploy that
+# tried to make the service principal the owner was refused (F053). Declaring it keeps deploys from attempting it.
 resources:
   pipelines:
 
@@ -12,6 +14,9 @@ resources:
       photon: true
       channel: CURRENT
       continuous: false
+      permissions:
+        - user_name: sravan8030@gmail.com
+          level: IS_OWNER
       configuration:
         spark.sql.session.timeZone: UTC
       root_path: ../pipelines/silver
@@ -27,6 +32,9 @@ resources:
       photon: true
       channel: CURRENT
       continuous: false
+      permissions:
+        - user_name: sravan8030@gmail.com
+          level: IS_OWNER
       configuration:
         spark.sql.session.timeZone: UTC
       root_path: ../pipelines/gold
@@ -42,6 +50,9 @@ resources:
       photon: true
       channel: CURRENT
       continuous: false
+      permissions:
+        - user_name: sravan8030@gmail.com
+          level: IS_OWNER
       configuration:
         spark.sql.session.timeZone: UTC
       root_path: ../pipelines/bronze_stream
