@@ -59,15 +59,6 @@ jobs:
           scopes    = workspace,jobs,pipelines,access-management
           CFG
           echo "DATABRICKS_CONFIG_PROFILE=scoped" >> "$GITHUB_ENV"
-      - name: TEMPORARY diagnostic, OAuth token exchange (prints the error only, never a token)
-        run: |
-          for SCOPE in "all-apis" "workspace jobs pipelines access-management"; do
-            code=$(curl -s -o resp.json -w '%{http_code}' -u "$DATABRICKS_CLIENT_ID:$DATABRICKS_CLIENT_SECRET" \
-                   --data-urlencode "grant_type=client_credentials" --data-urlencode "scope=$SCOPE" \
-                   "${DATABRICKS_HOST%/}/oidc/v1/token")
-            echo "scope=[$SCOPE] http=$code $(python3 -c "import json;d=json.load(open('resp.json'));print('error:',d.get('error'),'|',d.get('error_description'),'| granted scope:',d.get('scope'))")"
-          done
-          rm -f resp.json
       - name: Validate, and prove the deploying identity is the service principal
         # validate prints the identity it authenticated as. Stop if it is anything but the client ID.
         run: |

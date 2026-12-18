@@ -191,3 +191,13 @@ def test_deploy_only_from_protected_environment():
 def test_bundle_root_not_in_a_person_home():
     root = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["targets"]["prod"]["workspace"]["root_path"]
     assert "@" not in root, "prod artifacts and state must not live in a person's folder (D038)"
+
+def test_no_person_can_manage_prod():
+    # Only the service principal manages prod (D038). A person may appear only as a declared pipeline owner,
+    # the Free Edition exception (F053), never with CAN_MANAGE.
+    top = yaml.safe_load((ROOT / "databricks.yml").read_text(encoding="utf-8"))["permissions"]
+    assert not [p for p in top if "user_name" in p], "no person in the bundle-wide permissions"
+    for kind in ("jobs", "pipelines"):
+        for key, res in _bundle(kind).items():
+            for p in res.get("permissions", []):
+                assert not ("user_name" in p and p["level"] != "IS_OWNER"), f"{kind}.{key}: person with {p['level']}"
