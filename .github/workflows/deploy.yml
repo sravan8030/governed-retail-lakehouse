@@ -41,10 +41,25 @@ jobs:
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v6
-      - uses: databricks/setup-cli@main     # TODO: pin to a release tag or commit SHA
+      # Pinned to a commit, not a moving branch: this step runs with the prod secret in its environment.
+      - uses: databricks/setup-cli@d6159e42bf2213e1392ee66089e8cb402dd61764
+        with:
+          version: 1.32.0
+      - name: CLI profile that asks only for the secret's scopes
+        # The CLI asks for all-apis by default, which a scoped secret refuses (F053). The profile names the
+        # scopes; the secret itself stays in DATABRICKS_CLIENT_SECRET and is never written to disk.
+        run: |
+          cat > ~/.databrickscfg <<CFG
+          [scoped]
+          host      = ${DATABRICKS_HOST}
+          client_id = ${DATABRICKS_CLIENT_ID}
+          auth_type = oauth-m2m
+          scopes    = workspace,jobs,pipelines
+          CFG
+          echo "DATABRICKS_CONFIG_PROFILE=scoped" >> "$GITHUB_ENV"
       - name: TEMPORARY diagnostic, OAuth token exchange (prints the error only, never a token)
         run: |
-          for SCOPE in "all-apis" "workspace files jobs pipelines unity-catalog bundle-deployments"; do
+          for SCOPE in "all-apis" "workspace jobs pipelines"; do
             code=$(curl -s -o resp.json -w '%{http_code}' -u "$DATABRICKS_CLIENT_ID:$DATABRICKS_CLIENT_SECRET" \
                    --data-urlencode "grant_type=client_credentials" --data-urlencode "scope=$SCOPE" \
                    "${DATABRICKS_HOST%/}/oidc/v1/token")
