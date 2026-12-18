@@ -31,9 +31,11 @@ sync:
     - pytest.ini
 
 # Who can see or change the jobs, pipelines and the deployed files (D037, D038).
-# The deployer has CAN_MANAGE and uses it only through `bundle deploy`. From 18 Dec the deployer is the service
-# principal, run from GitHub Actions (.github/workflows/deploy.yml). The person keeps CAN_MANAGE only until the
-# first CI deploy is proven; removing that line is the change that ends human deploys to prod.
+# The service principal deploys (GitHub Actions) with CAN_MANAGE and owns the jobs. The person keeps CAN_MANAGE
+# until the first full CI deploy is proven; removing that line, in its own pull request, ends human deploys.
+# On Free Edition only a metastore admin ("System user") can change a pipeline's owner, so the three pipelines
+# stay owned by their creator (declared in resources/pipelines.yml, F053). They run as the service principal,
+# and their tables are owned by it.
 permissions:
   - user_name: sravan8030@gmail.com
     level: CAN_MANAGE
