@@ -48,18 +48,20 @@ jobs:
       - name: CLI profile that asks only for the secret's scopes
         # The CLI asks for all-apis by default, which a scoped secret refuses (F053). The profile names the
         # scopes; the secret itself stays in DATABRICKS_CLIENT_SECRET and is never written to disk.
+        # access-management (high privilege) is needed because every deploy re-applies the bundle's permissions;
+        # the service principal is not an admin, so it can change ACLs only on the objects it manages (D038).
         run: |
           cat > ~/.databrickscfg <<CFG
           [scoped]
           host      = ${DATABRICKS_HOST}
           client_id = ${DATABRICKS_CLIENT_ID}
           auth_type = oauth-m2m
-          scopes    = workspace,jobs,pipelines
+          scopes    = workspace,jobs,pipelines,access-management
           CFG
           echo "DATABRICKS_CONFIG_PROFILE=scoped" >> "$GITHUB_ENV"
       - name: TEMPORARY diagnostic, OAuth token exchange (prints the error only, never a token)
         run: |
-          for SCOPE in "all-apis" "workspace jobs pipelines"; do
+          for SCOPE in "all-apis" "workspace jobs pipelines access-management"; do
             code=$(curl -s -o resp.json -w '%{http_code}' -u "$DATABRICKS_CLIENT_ID:$DATABRICKS_CLIENT_SECRET" \
                    --data-urlencode "grant_type=client_credentials" --data-urlencode "scope=$SCOPE" \
                    "${DATABRICKS_HOST%/}/oidc/v1/token")
@@ -67,7 +69,6 @@ jobs:
           done
           rm -f resp.json
       - name: Validate, and prove the deploying identity is the service principal
-        # The secret has no identity scope (access-management is high privilege), so `current-user me` is not used:
         # validate prints the identity it authenticated as. Stop if it is anything but the client ID.
         run: |
           databricks bundle validate -t prod | tee validate.txt
