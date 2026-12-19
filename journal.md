@@ -934,3 +934,28 @@
 - Later: schema owners and tags in Terraform; Terraform identity, remote state, scheduled drift check.
 - 16 Dec row remainder: Terraform for grants and tags; CODEOWNERS.
 
+## 2026-12-19: data contracts (ODCS)
+
+**Done**
+- `contracts/daily_sales.odcs.yaml`: ODCS v3.1.0, `active` 1.0.0. 14 columns with business names, physical types from `DESCRIBE`, key (business date, country), CDEs; five SQL quality checks plus the gate; SLA; team, roles, support (D041).
+- `contracts/transactions_feed.odcs.yaml`: `proposed` 0.1.0. Eight columns in order, one file per trading day, resend replaces the original (INC-001 action).
+- Official ODCS v3.1.0 JSON schema kept in `contracts/schema/`. CI: 4 checks (56 in all), both contracts valid, columns equal the Gold SQL and the monitor's expected layout (DC-01).
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| ODCS validation | Both contracts 0 errors |
+| Red test (scratch copy) | Renamed contract column, changed feed header, invalid apiVersion: 3 checks failed |
+| `daily_sales` facts | 2009-12-01 to 2011-12-09, 3,200 rows, 43 countries |
+| Contract checks on the live table (DC-02) | Unique date and country 0; net-sales identity 0; Silver reconciliation 0; rows on closed days 0; trading days with no rows 0 |
+
+**Learned**
+- One contract per boundary: each promise sits with the party that makes it, and an unsigned promise stays `proposed`.
+- A contract is a control only if CI ties it to the code it describes.
+- Writing the contract found a mislabelled column comment (`country`) and measures with no catalog comment (F055).
+
+**Next**
+- Run the contract checks after each gate run; correct the `country` comment at source.
+- 18 Dec row: privacy lifecycle (erasure and retention).
+

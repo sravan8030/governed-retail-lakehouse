@@ -1,0 +1,157 @@
+# Data contract for the inbound transactions feed: what the retailer's source system sends us (D041).
+# Open Data Contract Standard v3.1.0. Status `proposed`: written by the consumer (us) and awaiting the source
+# owner's agreement. It records the monitor's expected layout (DQ-06) and the resend rule from INC-001.
+
+apiVersion: v3.1.0
+kind: DataContract
+id: retail-transactions-feed
+name: Retail transactions daily feed
+version: 0.1.0
+status: proposed
+domain: retail-sales
+contractCreatedTs: "2026-12-19T05:00:00Z"
+tags: [bronze, inbound, source-agreement]
+
+description:
+  purpose: >-
+    One CSV file per trading day with every invoice line of that day, landed in the volume
+    /Volumes/retail/bronze/landing/feed/ and loaded incrementally into retail.bronze.transactions_stream.
+  usage: Source of the streaming Bronze table and of the daily monitor (D031, D032).
+  limitations: >-
+    Values arrive as text and are typed only in Silver. Times are UK local time with no zone (F015). Lines without
+    a customer ID are valid and expected (F006).
+  authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/docs/definitions.md
+    - type: incident
+      url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/docs/incidents.md
+
+servers:
+  - server: landing
+    type: databricks
+    environment: prod
+    host: dbc-a7839efa-4c54.cloud.databricks.com
+    catalog: retail
+    schema: bronze
+    description: Unity Catalog volume retail.bronze.landing, folder feed/. Files named transactions_YYYY-MM-DD.csv, one per business date.
+
+schema:
+  - name: transactions_file
+    physicalName: transactions_YYYY-MM-DD.csv
+    physicalType: file
+    businessName: Daily transactions file
+    dataGranularityDescription: One row per invoice line; one file per trading day
+    description: >-
+      CSV with a header row, comma separated, UTF-8. Exactly the eight columns below, in this order and with these
+      header names. A column added, dropped or renamed is a contract change agreed in advance, not a surprise:
+      the loader keeps unknown columns in _rescued_data for review rather than loading them (D031, F043).
+    properties:
+      - name: invoice
+        physicalName: Invoice
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Six-digit invoice number; prefix C for a cancellation, A for a bad-debt adjustment.
+        logicalTypeOptions:
+          pattern: "^[CA]?[0-9]{6}$"
+      - name: stock_code
+        physicalName: StockCode
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Product code, or a code for a non-product line (postage, discount, fees, manual).
+      - name: description
+        physicalName: Description
+        logicalType: string
+        description: Product description; may be empty. May contain free text, including staff notes (F017).
+      - name: quantity
+        physicalName: Quantity
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Whole number; negative on cancellations and stock-out movements.
+      - name: invoice_date
+        physicalName: InvoiceDate
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Invoice date and time, yyyy-MM-dd HH:mm:ss, UK local time. Its date part must equal the date in the file name.
+      - name: price
+        physicalName: Price
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Unit price in GBP, decimal point, no currency symbol.
+      - name: customer_id
+        physicalName: Customer ID
+        logicalType: string
+        criticalDataElement: true
+        classification: restricted
+        description: Five-digit customer number, or empty. Personal data, masked on arrival for anyone outside pii_readers (D010).
+      - name: country
+        physicalName: Country
+        logicalType: string
+        required: true
+        criticalDataElement: true
+        description: Country of the invoice line, as text.
+    quality:
+      - id: one-file-per-trading-day
+        name: Exactly one file per trading day
+        type: text
+        dimension: completeness
+        description: >-
+          One file for every date the trading calendar marks as a trading day, none for closed days. Checked daily
+          by the monitor's freshness and duplicate_file checks (DQ-06, DQ-07).
+      - id: header-layout
+        name: Header has exactly the eight agreed columns
+        type: text
+        dimension: conformity
+        description: Checked daily by the monitor's file_layout check against this list (DQ-06).
+      - id: resend-replaces
+        name: A resend replaces the original file
+        type: text
+        dimension: uniqueness
+        businessImpact: operational
+        description: >-
+          A corrected or repeated file for a date is sent under the same name, transactions_YYYY-MM-DD.csv, and
+          announced on the notifications channel, so the original is replaced and reloaded rather than added to. A
+          second file for one date, or two files with identical content, is an alert (monitor duplicate_file
+          check). Agreed action from INC-001, where a day resent under a new name was loaded twice.
+
+slaProperties:
+  - id: frequency
+    property: frequency
+    value: 1
+    unit: d
+    description: One file per trading day.
+  - id: time-of-availability
+    property: timeOfAvailability
+    value: "proposed: by 06:00 UK time the next calendar day"
+    driver: operational
+    description: Proposed to the source owner; the monitor's freshness check measures it once agreed.
+
+team:
+  id: retail-data
+  name: Retail data
+  description: Consumer side of the agreement. The source system's owner signs off before status becomes active.
+  members:
+    - username: retail_data_owners
+      role: owner
+      description: Agrees the contract with the source owner.
+    - username: retail_data_engineers
+      role: consumer
+      description: Runs the loader and the monitor.
+
+support:
+  - id: feed-notifications
+    channel: Feed notifications
+    tool: ticket
+    scope: notifications
+    url: https://github.com/sravan8030/governed-retail-lakehouse/issues
+    description: Source announces resends, late files and planned layout changes here; we raise monitor alerts here.
+
+customProperties:
+  - property: controls
+    value: [DQ-06, DQ-07, DQ-08, DQ-09]
+  - property: openActions
+    value: Source owner sign-off; agree time of availability

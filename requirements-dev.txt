@@ -1,3 +1,4 @@
 # Tools for the CI checks (tests/test_rules_and_code.py). Not needed on Databricks.
 pyyaml>=6.0,<7
 pytest>=8,<10
+jsonschema>=4.18,<5

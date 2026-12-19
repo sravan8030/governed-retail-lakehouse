@@ -1,0 +1,275 @@
+# Data contract for retail.gold.daily_sales, the certified reporting product (D041).
+# Open Data Contract Standard v3.1.0, validated in CI against contracts/schema/odcs-json-schema-v3.1.0.json.
+# A breaking change (a column removed or renamed, a measure's meaning changed) is a new major version, agreed
+# with consumers before release; an added column or check is a minor version.
+
+apiVersion: v3.1.0
+kind: DataContract
+id: retail-gold-daily-sales
+name: Daily sales by country
+version: 1.0.0
+status: active
+domain: retail-sales
+contractCreatedTs: "2026-12-19T05:00:00Z"
+tags: [gold, certified-candidate, reporting]
+
+description:
+  purpose: >-
+    Daily sales by business date and transaction country for a UK online retailer, with the measures agreed in
+    D024: gross product sales, returns, discounts, net sales (the headline) and shipping income, plus units,
+    invoices and customers.
+  usage: >-
+    Sales reporting and trend analysis by day and country. Read through the named grant to retail_data_analysts;
+    rows are limited by the country row filter. Use business_date, never a date derived from timestamps (D034).
+  limitations: >-
+    Historical data from 2009-12-01 to 2011-12-09; 2011-12-09 is a partial day (data ends 12:50). There are no rows
+    for days with no trading (Saturdays, bank holidays, Christmas shutdown): a missing date is a closed day only if
+    the trading calendar says so. Fees, bad debt, adjustments, manual lines, samples and vouchers are not sales;
+    they are in retail.gold.daily_other_lines, and together the two tables reconcile to Silver. Certification is
+    held until the analyst row-filter test passes (F032).
+  authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/docs/definitions.md
+    - type: decisions
+      url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/docs/decisions.md
+    - type: implementation
+      url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/pipelines/gold/gold_sales.sql
+
+servers:
+  - server: prod
+    type: databricks
+    environment: prod
+    host: dbc-a7839efa-4c54.cloud.databricks.com
+    catalog: retail
+    schema: gold
+    description: Databricks Free Edition, AWS us-east-2. Built by the pipeline gold_sales, run by the job silver_gold_gate.
+
+schema:
+  - name: daily_sales
+    physicalName: daily_sales
+    physicalType: materialized view
+    businessName: Daily sales by country
+    dataGranularityDescription: One row per business date and transaction country with at least one sales line
+    description: >-
+      Aggregated from retail.gold.fact_sales (product, discount and postage lines on sale and cancellation
+      invoices; stock movements excluded). Refreshed only when the promotion gate passes (D029).
+    properties:
+      - name: business_date
+        businessName: Business date
+        logicalType: date
+        physicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        criticalDataElement: true
+        description: The calendar date of the invoice, derived once in Silver under UTC (D034). Not a banking business day.
+      - name: date_key
+        businessName: Date key
+        logicalType: integer
+        physicalType: int
+        required: true
+        description: business_date as yyyyMMdd, joins to retail.gold.dim_date.
+      - name: country_code
+        businessName: Country code
+        logicalType: string
+        physicalType: string
+        description: ISO 3166-1 alpha-2 code of the transaction country, from the steward-owned country reference (D019); EU for European Community, null where the source value has no country.
+      - name: country
+        businessName: Transaction country
+        logicalType: string
+        physicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        criticalDataElement: true
+        description: The country recorded on the invoice line, as received. The only country used for geographic reporting. The row filter applies to this column.
+      - name: gross_sales
+        businessName: Gross product sales
+        logicalType: number
+        physicalType: decimal(28,4)
+        required: true
+        description: Line value of product lines on sale invoices, GBP. Free items count as 0 (D024).
+      - name: returns
+        businessName: Returns
+        logicalType: number
+        physicalType: decimal(28,4)
+        required: true
+        description: Line value of product lines on cancellation invoices, GBP; zero or negative (D024).
+      - name: discounts
+        businessName: Discounts
+        logicalType: number
+        physicalType: decimal(28,4)
+        required: true
+        description: Line value of discount lines on any invoice type, GBP (D024).
+      - name: net_sales
+        businessName: Net sales
+        logicalType: number
+        physicalType: decimal(28,4)
+        required: true
+        criticalDataElement: true
+        description: gross_sales + returns + discounts, GBP. The headline sales figure (D024).
+      - name: shipping_income
+        businessName: Shipping income
+        logicalType: number
+        physicalType: decimal(28,4)
+        required: true
+        description: Line value of postage and carriage lines, GBP. Revenue, reported outside net sales (D024).
+      - name: units_sold
+        businessName: Units sold
+        logicalType: integer
+        physicalType: bigint
+        required: true
+        description: Quantity of product lines on sale invoices, free items included.
+      - name: units_returned
+        businessName: Units returned
+        logicalType: integer
+        physicalType: bigint
+        required: true
+        description: Quantity of product lines on cancellation invoices, as a positive number.
+      - name: sale_invoices
+        businessName: Sale invoices
+        logicalType: integer
+        physicalType: bigint
+        required: true
+        description: Distinct sale invoices (not cancellations) that day in that country.
+      - name: known_customers
+        businessName: Known customers
+        logicalType: integer
+        physicalType: bigint
+        required: true
+        description: Distinct customers (by surrogate key) on sale invoices with a customer ID. Lines without one are kept and not counted here (D007).
+      - name: fact_lines
+        businessName: Fact lines
+        logicalType: integer
+        physicalType: bigint
+        required: true
+        description: Number of retail.gold.fact_sales lines aggregated into the row.
+    quality:
+      - id: unique-date-country
+        name: One row per business date and country
+        type: sql
+        dimension: uniqueness
+        severity: error
+        query: SELECT COUNT(*) - COUNT(DISTINCT business_date, country) FROM retail.gold.daily_sales
+        mustBe: 0
+      - id: net-sales-identity
+        name: Net sales equals gross plus returns plus discounts
+        type: sql
+        dimension: consistency
+        severity: error
+        query: SELECT COUNT(*) FROM retail.gold.daily_sales WHERE net_sales <> gross_sales + returns + discounts
+        mustBe: 0
+      - id: reconciles-to-silver
+        name: Every pound in Silver lands in Gold (RC-03)
+        type: sql
+        dimension: accuracy
+        severity: error
+        businessImpact: regulatory
+        description: Silver line value minus daily_sales (net sales and shipping) minus daily_other_lines; run by a reader in retail_all_regions, because the row filter hides countries from others.
+        query: >-
+          SELECT (SELECT SUM(line_value) FROM retail.silver.transactions)
+               - (SELECT SUM(net_sales + shipping_income) FROM retail.gold.daily_sales)
+               - (SELECT SUM(line_value) FROM retail.gold.daily_other_lines)
+        mustBe: 0
+      - id: dates-are-trading-days
+        name: Rows only on trading days
+        type: sql
+        dimension: conformity
+        severity: error
+        description: A sales row on a day the trading calendar marks as closed means a wrong date or a wrong calendar (D018).
+        query: >-
+          SELECT COUNT(*) FROM retail.gold.daily_sales d
+          JOIN retail.silver.ref_trading_calendar c ON c.business_date = d.business_date
+          WHERE NOT c.is_trading_day
+        mustBe: 0
+      - id: every-trading-day-present
+        name: Every trading day in range has sales
+        type: sql
+        dimension: completeness
+        severity: error
+        description: A trading day with no rows is a lost day, not a closed one (INC-002, F047).
+        query: >-
+          SELECT COUNT(*) FROM retail.silver.ref_trading_calendar c
+          WHERE c.is_trading_day
+            AND c.business_date BETWEEN (SELECT MIN(business_date) FROM retail.gold.daily_sales)
+                                    AND (SELECT MAX(business_date) FROM retail.gold.daily_sales)
+            AND NOT EXISTS (SELECT 1 FROM retail.gold.daily_sales d WHERE d.business_date = c.business_date)
+        mustBe: 0
+      - id: promoted-through-gate
+        name: Promoted only through the gate
+        type: text
+        dimension: accuracy
+        description: >-
+          The table refreshes only when the job silver_gold_gate passes T01 to T04 (rows conserved, value reconciled,
+          quarantine at most 5% overall and 15% for any business date). Every decision is logged in
+          retail.dq.gate_results with its numbers (D029, DQ-05).
+
+slaProperties:
+  - id: frequency
+    property: frequency
+    value: 1
+    unit: d
+    description: One refresh per day of feed, after the Silver build and the gate.
+  - id: latency
+    property: latency
+    value: 1
+    unit: d
+    element: daily_sales.business_date
+    driver: analytics
+    description: >-
+      A business date is in daily_sales after the next gate run following its feed file. Target within 1 day. In
+      this project the feed is historical and replayed on demand, so the target is stated, not yet scheduled.
+  - id: retention
+    property: retention
+    value: null
+    description: To be set by the privacy and retention work (plan row of 18 December); until then, the whole history is kept.
+
+team:
+  id: retail-data
+  name: Retail data
+  description: Groups accountable for the retail data products. People are members of the groups, not named here.
+  members:
+    - username: retail_data_owners
+      role: owner
+      description: Accountable for the measures, the contract and certification.
+    - username: retail_data_stewards
+      role: data steward
+      description: Definitions, reference data, rules and access mappings.
+    - username: retail_data_engineers
+      role: producer
+      description: Builds and runs the pipelines.
+
+roles:
+  - role: retail_data_analysts
+    access: read
+    description: SELECT through a named grant (D025); rows limited to the countries mapped to the group (filter_country, AC-02).
+    firstLevelApprovers: retail_data_owners
+  - role: retail_all_regions
+    access: read all countries
+    description: Membership removes the row filter. For reconciliation and control queries only.
+    firstLevelApprovers: retail_data_owners
+    secondLevelApprovers: retail_data_stewards
+
+support:
+  - id: issues
+    channel: GitHub issues
+    tool: ticket
+    scope: issues
+    url: https://github.com/sravan8030/governed-retail-lakehouse/issues
+    description: Report a wrong number, a missing day or a definition question.
+  - id: incidents
+    channel: Incident process
+    tool: other
+    scope: notifications
+    url: https://github.com/sravan8030/governed-retail-lakehouse/blob/main/docs/incidents.md
+    description: Severity tiers, response times and who is told (D033).
+
+customProperties:
+  - property: certificationStatus
+    value: held
+    description: Certification waits for the analyst row-filter test (F032).
+  - property: containsPersonalData
+    value: false
+    description: Customers appear only as counts of surrogate keys; no customer identifier is in the table (D010).
+  - property: controls
+    value: [DQ-05, RC-03, RC-05, AC-02, AC-04, MD-03]
