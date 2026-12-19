@@ -13,6 +13,8 @@ What they prove:
    (no diff noise between the Git folder and the repo).
 6. The bundle (databricks.yml, resources/) points at files that exist, pins UTC in every pipeline and
    every notebook a job runs (D034), deploys prod from main only, and never retries an evidence task (D036).
+7. The data contracts are valid ODCS v3.1.0 and match the code: the daily_sales contract lists exactly the
+   columns the Gold SQL produces, and the feed contract lists exactly the columns the monitor expects (D041).
 """
 import copy
 import importlib.util
@@ -213,4 +215,49 @@ def test_codeowners_paths_exist_and_have_owners():
             assert (ROOT / parts[0].strip("/")).exists(), f"CODEOWNERS path missing: {parts[0]}"
     for must in ("/rules/", "/pipelines/gold/", "/sql/", "/databricks.yml", "/.github/"):
         assert must in [p[0] for p in lines], f"{must} must have a code owner"
+
+
+# ---------- 7. Data contracts (D041) ----------
+
+import ast
+import json
+
+import jsonschema
+
+CONTRACTS = ROOT / "contracts"
+ODCS_SCHEMA = json.loads(read(CONTRACTS / "schema" / "odcs-json-schema-v3.1.0.json"))
+
+
+def _contract(name):
+    return yaml.safe_load(read(CONTRACTS / name))
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in CONTRACTS.glob("*.odcs.yaml")))
+def test_contract_is_valid_odcs(name):
+    validator_cls = jsonschema.validators.validator_for(ODCS_SCHEMA)
+    errors = [f"{list(e.path)}: {e.message}" for e in validator_cls(ODCS_SCHEMA).iter_errors(_contract(name))]
+    assert not errors, "\n".join(errors[:10])
+
+
+def _gold_columns(table):
+    sql = read(ROOT / "pipelines" / "gold" / "gold_sales.sql")
+    start = sql.index(f"CREATE OR REFRESH MATERIALIZED VIEW retail.gold.{table}")
+    select = sql[sql.index("AS SELECT", start) + len("AS SELECT"): sql.index("\nFROM ", start)]
+    bare = re.findall(r"^\s*(\w+),?\s*$", select, re.MULTILINE)
+    aliased = re.findall(r"\bAS\s+(\w+)", select)
+    return bare + aliased
+
+
+def test_daily_sales_contract_matches_gold_sql():
+    in_contract = [p["name"] for p in _contract("daily_sales.odcs.yaml")["schema"][0]["properties"]]
+    assert in_contract == _gold_columns("daily_sales"), "contract and gold_sales.sql disagree on daily_sales columns"
+
+
+def test_feed_contract_matches_monitor_layout():
+    expected = None
+    for node in ast.walk(ast.parse(read(ROOT / "notebooks" / "32_daily_monitor.py"))):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "EXPECTED":
+            expected = ast.literal_eval(node.value)
+    in_contract = [p["physicalName"] for p in _contract("transactions_feed.odcs.yaml")["schema"][0]["properties"]]
+    assert expected and in_contract == expected, "feed contract and the monitor's EXPECTED columns disagree"
 

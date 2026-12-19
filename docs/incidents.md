@@ -86,7 +86,7 @@ Classification rules:
 | Action | Owner | Due | Status |
 | --- | --- | --- | --- |
 | Add T04 to the gate: quarantined share per business date, excluding `source_overlap`, at most 15% (worst normal day 5.9%) | retail_data_engineers | 13 Dec 2026 | Done: rules file, notebook 26, gate_results columns. Proven: clean run 321293600252369 passed (worst day 16 Jan 2011, 0.058824); replanted run 666831331941965 failed T04 only (15 Nov 2011, 0.993033; T03 passed at 3.54%); Gold kept 15 Nov at £57,972.72. Restored 16:32:47 UTC; run 230106553338782 passed, 15 Nov £57,972.72 and 3,383 lines, quarantine 34,352 |
-| Check Gold for every trading day: `daily_sales` has a row for each trading day in the calendar, and its net sales reconcile to Silver by date | retail_data_stewards | 21 Dec 2026 (with the dashboard) | Open |
+| Check Gold for every trading day: `daily_sales` has a row for each trading day in the calendar, and its net sales reconcile to Silver by date | retail_data_stewards | 21 Dec 2026 (with the dashboard) | Part done 19 Dec: contract checks DC-02, rows only on trading days and every trading day present, both 0. Reconciliation by date still open |
 | Point the monitor at the Bronze that Silver reads, or make Silver read the stream, so one monitor covers the path to Gold | retail_data_engineers | 15 Dec 2026 (bundle) | Open |
 
 **Lessons**
@@ -141,7 +141,7 @@ Classification rules:
 | --- | --- | --- | --- |
 | Add a duplicate-file check to the monitor: more than one file for a business date, or two files with the same content signature, raises an alert | retail_data_engineers | 13 Dec 2026 | Done: notebook 32 v2.1. Proven on run 832571894396106 with the resend planted again: duplicate_file alert naming both files as identical. Its first attempt failed with ARITHMETIC_OVERFLOW (64-bit hash sum; fixed by summing as DECIMAL(38,0)), then succeeded on repair |
 | Correct severity rule 2 (CDE raises to Sev 1 only when consumers are reached) | retail_data_stewards | 13 Dec 2026 | Done |
-| Agree with the source that resends replace, not add to, the original file; record in the data contract | retail_data_owners | 17 Dec 2026 (contract) | Open |
+| Agree with the source that resends replace, not add to, the original file; record in the data contract | retail_data_owners | 17 Dec 2026 (contract) | Recorded 19 Dec in `contracts/transactions_feed.odcs.yaml` (quality rule resend-replaces), status proposed: awaiting the source owner's sign-off |
 
 **Lessons**
 
