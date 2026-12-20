@@ -83,7 +83,7 @@ Both the mask and the row filter apply to everyone, including table owners. A jo
 
 **Decision:** D042, delete the customer's lines, don't anonymise. **Procedure:** `notebooks/35_erase_customer.py`, by `customer_key`, dry run by default.
 
-**Where a customer lives (inventory of 19 Dec, 18 locations):** the landing CSVs (yearly files, `feed/`, `feed_staging/`), the original `.xlsx`, batch Bronze (two source files), the streaming Bronze (three feed files), the key map, Silver, quarantine, `fact_sales`, `dim_customer`. Outside the platform: the downloaded source on the developer's PC.
+**Where a customer lives (inventory of 19 Dec, 18 locations):** the landing CSVs (yearly files, `feed/`, `feed_staging/`), the original `.xlsx`, batch Bronze (two source files), the streaming Bronze (three feed files), the key map, Silver, quarantine, `fact_sales`, `dim_customer`. Outside the platform: the downloaded source on the developer's PC (kept by decision as a reference copy of the public source; see the dates table).
 
 **Order, and why:**
 
@@ -109,7 +109,7 @@ The procedure must run as a member of `pii_readers` and `retail_all_regions`, or
 | Purged from current data files (REORG) | 19 Dec 2026 |
 | Old data files removed (VACUUM) | On or after 26 Dec 2026 |
 | ID gone from the Bronze transaction log (F056) | About 18 Jan 2027 |
-| Copies outside the platform | PC download: deleted by the developer. Publisher's copy: outside our control |
+| Copies outside the platform | PC download (`online+retail+ii.zip`, `online_retail_II.xlsx`): kept as a reference copy of the public source, outside the platform's scope; in an enterprise it would be in scope and deleted. Exported history file holding the ID: deleted. Publisher's copy: outside our control |
 
 **Residuals.** The Bronze log entry (F056) until it ages out; an exported history file attached to an AI chat (F056). The pipelines' own tables (stream, Silver, Gold) keep old files until the platform's maintenance removes them.
 

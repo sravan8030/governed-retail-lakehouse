@@ -987,6 +987,6 @@
 - Several things block time travel (row filter, retention), and none of them is erasure.
 
 **Next**
-- PC: delete the downloaded source, the zip and the two exported history CSVs. Commit notebook 35 and these docs.
+- PC: delete the exported history CSVs (one holds the ID). The downloaded zip and `.xlsx` are kept as a reference copy of the public source, recorded as an exception in `data_protection.md` section 8. Commit these docs.
 - Owners choose retention from the candidates (section 9).
 - 26 Dec or later: VACUUM Bronze and the key map. About 18 Jan: confirm the log entry is gone; test the semi-join delete.
