@@ -959,3 +959,34 @@
 - Run the contract checks after each gate run; correct the `country` comment at source.
 - 18 Dec row: privacy lifecycle (erasure and retention).
 
+## 2026-12-19 (part 2): right to erasure
+
+**Done**
+- Erased one customer (`customer_key` 2878, chosen at random; the ID appears nowhere in this repo) by deleting their lines, not anonymising them (D042).
+- `notebooks/35_erase_customer.py`: by key only, ID never printed, dry run by default; started from a runner notebook with `dbutils.notebook.run` and explicit parameters, so the reviewed code is unchanged and each run records its parameters.
+- Order: feed and staging files rewritten; `.xlsx` and yearly CSVs deleted (checksum above, 14 Dec); batch Bronze; key map; full refresh of `bronze_stream`; gate job; verification; `REORG ... APPLY (PURGE)`.
+- Erasure and retention sections in `data_protection.md`; controls PR-01 to PR-03; findings F056 to F059.
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| Inventory before | 18 locations: landing CSVs 33 + 1, feed 15/17/1, staging 15/17/1, batch Bronze 33 + 1, stream 15/17/1, key map 1, Silver 33, quarantine 1, `fact_sales` 33, `dim_customer` 1 |
+| Dry run | Matched the inventory: 3 + 3 files with 15, 17 and 1 lines; 3 files to delete; 34 Bronze rows; 1 key-map row |
+| Real run | Same figures; inventory after: files, batch Bronze and key map clean; derived tables unchanged until rebuilt |
+| Rebuild | `bronze_stream` full refresh (run df3c7116); gate run 488459321886951 succeeded, 1,067,337 rows written |
+| Verification | Key 2878 in Silver, quarantine, `fact_sales`, `dim_customer`, key map: 0. R20 sentinel: 0. Bronze 1,067,337 = Silver + quarantine 1,067,337 |
+| Delete metrics | Bronze v10: 34 rows, 0 files rewritten, 2 deletion vectors. Key map v5: 1 row, 0 files, 1 deletion vector |
+| Time travel | Bronze refused (row filter, F057); key map refused (version older than 7 days, F059) |
+| Purge | REORG: Bronze v11, 2 files rewritten; key map v6, 1 file; all deletion vectors removed |
+
+**Learned**
+- Erasure is finished only when every derived copy is rebuilt; deleting the source and stopping is half an erasure.
+- `DELETE` is logical on Delta (deletion vectors, F058): physical removal needs REORG PURGE, then VACUUM after the retention period. A DSAR answer states dates for live data, files and logs.
+- The optimiser turned the ID, passed through a temp view, into a literal in the Delta log (F056). The privacy of a procedure includes what the platform records about it.
+- Several things block time travel (row filter, retention), and none of them is erasure.
+
+**Next**
+- PC: delete the downloaded source, the zip and the two exported history CSVs. Commit notebook 35 and these docs.
+- Owners choose retention from the candidates (section 9).
+- 26 Dec or later: VACUUM Bronze and the key map. About 18 Jan: confirm the log entry is gone; test the semi-join delete.

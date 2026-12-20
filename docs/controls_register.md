@@ -22,6 +22,9 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | AC-06 | Policy objects owned by stewards | Pipeline builders cannot change who sees what | Guard | retail_data_owners | `data_protection.md` G2; sql/07 ownership listing | Pass, 24 Nov | D013 |
 | AC-07 | `CTL_PII_COVERAGE` | Every `pii` column is masked or has an approved, unexpired exception | Detective | retail_data_stewards | sql/11, control query v3 | 0 rows, 29 Nov | D012, F028 |
 | AC-08 | `CTL_METADATA_NO_SENSITIVE` | Names, comments and tags visible through `BROWSE` hold no customer IDs or emails | Detective | retail_data_stewards | sql/23 D4 | 0 rows; pattern test detects a fake ID and email, 5 Dec | D025 |
+| PR-01 | Erasure procedure (`notebooks/35_erase_customer.py`) | One customer's data is removed from every copy, in an order that cannot refill it | Preventive (procedural) | retail_data_stewards | Dry run, then real run, with parameters recorded on the run; inventory before and after | `customer_key` 2878: dry run matched the inventory; real run dropped 33 lines from `feed/` and 33 from `feed_staging/`, deleted 3 files, 34 Bronze rows and 1 key-map row, 19 Dec | D042 |
+| PR-02 | Erasure verification | Nothing of the erased customer remains in live data | Detective | retail_data_stewards | Verification query (journal, 19 Dec part 2): the key in Silver, quarantine, `fact_sales`, `dim_customer` and the key map; R20 `unmapped_customer` as a sentinel for an ID left in Bronze; Bronze total equals Silver plus quarantine | All five 0; sentinel 0; 1,067,337 = 1,067,337, 19 Dec | D042 |
+| PR-03 | Physical purge after erasure | Erased rows leave the data files, then the history | Preventive | retail_data_stewards | `DESCRIBE HISTORY`: REORG with `applyPurge`, then VACUUM | REORG: Bronze 2 files, key map 1, all deletion vectors removed, 19 Dec. VACUUM due on or after 26 Dec | F058 |
 
 ## 2. Ownership and metadata
 
@@ -94,3 +97,6 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | `daily_sales` not certified | Analyst row-filter test still open (F032) | Pipelines now run as a service principal; certify after the analyst test |
 | Contract checks run by hand; feed contract unsigned | A broken promise is found only when someone runs the checks; the source has not agreed the resend rule | Run DC-02 after each gate run; source owner sign-off |
 | Manual lines and fees undefined | Part of other lines can't be classified as cost or revenue | Business owner question 6 |
+| Erasure trace in the Delta log (F056) | The erased customer's ID is readable through `DESCRIBE HISTORY` on Bronze | Ages out with log retention (about 18 Jan; check then). Test a semi-join delete so the next erasure records no literal |
+| Retention not decided | Data and copies are kept without a stated end date | Candidates in `data_protection.md` section 9; owners decide |
+| Erasure needs a person with full access | Notebook 35 must run as a member of `pii_readers` and `retail_all_regions`; not yet a job run by the service principal | Make it a job with parameters, run as `retail-deployer`, started by stewards |
