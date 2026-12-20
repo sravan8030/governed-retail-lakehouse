@@ -3,6 +3,7 @@
 **Scope:** `retail.bronze.transactions`, as built on 15–24 November 2026.
 **Owner of this note:** `retail_data_stewards`.
 **Related decisions:** D009–D017. **Related findings:** F026–F028.
+**Erasure and retention (19 Dec):** sections 8 and 9; D042; F056–F059.
 
 ## 1. What is protected, and why
 
@@ -67,6 +68,9 @@ Both the mask and the row filter apply to everyone, including table owners. A jo
 | O3 | Bronze IDs are redacted, so analysts can't count or join customers | A Silver surrogate key with a restricted mapping table, owned by stewards (D010) | Silver build |
 | O4 | Controls run only when run by hand | Schedule D1–D3 in a job, with the result written to a DQ results table | Gate job |
 | O5 | Access reviews | Quarterly review of `pii_readers` and `retail_all_regions` membership, and of `country_access` rows | Before any real users |
+| O6 | Retention per layer | Owners choose from the candidates in section 9 | Before any real customer data |
+| O7 | Old files from the 19 Dec erasure | `VACUUM` Bronze and the key map; record files removed | On or after 26 Dec |
+| O8 | ID literal in the Bronze log (F056) | Confirm `DESCRIBE HISTORY` no longer shows version 10; test a semi-join delete | About 18 Jan |
 
 ## 7. How to change protection
 
@@ -74,3 +78,50 @@ Both the mask and the row filter apply to everyone, including table owners. A jo
 2. Change the policy, function or mapping table. Steward-owned objects can only be changed by stewards.
 3. Rerun D1 and D2 straight away. When protection changes, the detection must change with it (F028).
 4. Run the before-and-after tests in section 3 for anything that changed.
+
+## 8. Erasure (right to be forgotten)
+
+**Decision:** D042, delete the customer's lines, don't anonymise. **Procedure:** `notebooks/35_erase_customer.py`, by `customer_key`, dry run by default.
+
+**Where a customer lives (inventory of 19 Dec, 18 locations):** the landing CSVs (yearly files, `feed/`, `feed_staging/`), the original `.xlsx`, batch Bronze (two source files), the streaming Bronze (three feed files), the key map, Silver, quarantine, `fact_sales`, `dim_customer`. Outside the platform: the downloaded source on the developer's PC.
+
+**Order, and why:**
+
+| Step | Action | Trap it avoids |
+| --- | --- | --- |
+| 1 | Rewrite feed and staging files without the customer's lines | A stream full refresh replays the files |
+| 2 | Delete source copies already loaded (`.xlsx`, yearly CSVs); keep their checksum | A second copy of every line |
+| 3 | Delete from batch Bronze | |
+| 4 | Delete from the key map, after Bronze | The key-map refill gives a key to any ID still in Bronze |
+| 5 | Full refresh `bronze_stream`; run `silver_gold_gate` | Derived copies (stream, Silver, quarantine, Gold) keep the customer until rebuilt |
+| 6 | Verify (PR-02) | |
+| 7 | `REORG ... APPLY (PURGE)` now; `VACUUM` after 7 days | `DELETE` only flags rows (F058) |
+
+The procedure must run as a member of `pii_readers` and `retail_all_regions`, or the mask and the row filter hide the customer and the erasure silently misses rows; it stops if the ID comes back masked. Run it as a pipeline would run, never with the ID typed in: the ID in a SQL statement stays in query history.
+
+**Verification without the ID.** After the key map row is gone, nobody can search for the ID, by design. Verification uses the key in derived tables, totals in Bronze, and R20 `unmapped_customer` as a sentinel: an ID left in Bronze would reach Silver without a key and be quarantined under R20.
+
+**What "erased" means here, with dates (customer_key 2878):**
+
+| Stage | Date |
+| --- | --- |
+| Removed from live data and files in the landing volume | 19 Dec 2026 |
+| Purged from current data files (REORG) | 19 Dec 2026 |
+| Old data files removed (VACUUM) | On or after 26 Dec 2026 |
+| ID gone from the Bronze transaction log (F056) | About 18 Jan 2027 |
+| Copies outside the platform | PC download: deleted by the developer. Publisher's copy: outside our control |
+
+**Residuals.** The Bronze log entry (F056) until it ages out; an exported history file attached to an AI chat (F056). The pipelines' own tables (stream, Silver, Gold) keep old files until the platform's maintenance removes them.
+
+## 9. Retention (candidates, not yet decided)
+
+| Data | Candidate | Reason |
+| --- | --- | --- |
+| Landing `feed/` files | Kept while the stream's full refresh needs them; 90 days after load once batch Bronze is the system of record | Past that they are a second copy of Bronze. Deleting them means a full refresh of `bronze_stream` loses those days |
+| `feed_staging/` | Kept as test data; erased on request like `feed/` | Notebooks 31 and 33 read it |
+| Source copies (`.xlsx`, yearly CSVs) | Deleted after load and reconciliation; checksum kept | Done for this dataset on 19 Dec (D042) |
+| Bronze, Silver, Gold | 6 years after the end of the financial year of the sale (UK practice for accounting records; to confirm with the business owner). Silver and Gold follow Bronze | For this dataset (2009–2011) that would delete everything, so the project keeps all data and records the rule |
+| Quarantine | 90 days after the issue is closed | Evidence for DQ issues; it holds customer keys |
+| Key map | While the customer has a Bronze row | Erasure removes it; it can be rebuilt from Bronze, not by time travel (F059) |
+| Delta history | Data files 7 days (`deletedFileRetentionDuration`); log 30 days (`logRetentionDuration`) | Defaults; short enough for erasure, long enough to recover from a bad run |
+| Exports of personal data | Not allowed outside the platform; history of an erased table exported only with `operationParameters` redacted | F056 |
