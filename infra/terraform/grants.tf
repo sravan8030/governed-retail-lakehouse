@@ -77,6 +77,9 @@ locals {
     "retail.gold.product_description_alias" = { # sql/20, sql/22 (D025: named grants)
       "retail_data_analysts" = ["SELECT"]
     }
+    "retail.gold.sales_metrics" = { # sql/29 (D043): analysts read the governed measures
+      "retail_data_analysts" = ["SELECT"]
+    }
     "retail.governance.country_access" = { # 18 Dec: owners recertify regional access (AC-02)
       "retail_data_owners" = ["SELECT"]
     }

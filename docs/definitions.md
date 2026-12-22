@@ -19,6 +19,8 @@ Status: **reviewed 2026-11-11**. Definitions are taken from profiling evidence (
 | Discounts | Line value of discount (`D`) lines, on any invoice type (negative on sales, positive on their cancellations) (D024) | Derived | |
 | Net sales | Gross product sales + returns + discounts. The headline sales figure (D024) | Derived | |
 | Shipping income | Line value of postage and carriage lines. Revenue, reported separately from net sales (D024) | Derived | |
+| Return rate | Returns as a share of gross product sales, sign removed: `-returns / gross product sales`, computed over the period and markets asked, never as an average of daily rates (D043) | Derived | F060 |
+| Average invoice value | Net sales per sale invoice (distinct invoices on normal sale invoices). Returns and discounts in the period lower it, so it shows what the business kept per order, not what customers first ordered (D043) | Derived | |
 | Other lines | Fees, bad debt, financial adjustments, manual, samples and vouchers: reported in their own measures, never in sales. Manual lines are pending a business definition (D024) | Derived | F016 |
 | Customer | A business customer identified by a 5-digit `customer_id`. Lines with no ID are kept and flagged; they are not one "unknown customer" | `customer_id` | F006 |
 | Transaction country | The country recorded on the invoice line. The only country used for geographic reporting | `country` + country reference table | F022, F023 |
