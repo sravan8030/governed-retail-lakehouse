@@ -28,7 +28,7 @@ dimensions:
     expr: source.business_date
     comment: Calendar date of the invoice line (D018). Not a banking business day.
   - name: month
-    expr: DATE_TRUNC('MONTH', source.business_date)
+    expr: CAST(DATE_TRUNC('MONTH', source.business_date) AS DATE)
     comment: First day of the month of the business date.
   - name: year
     expr: cal.year
@@ -86,10 +86,13 @@ measures:
     expr: -SUM(source.returns) / NULLIF(SUM(source.gross_sales), 0)
     comment: Returns as a share of gross product sales, computed at the grain asked; never an average of daily rates.
   - name: average_invoice_value
-    expr: SUM(source.gross_sales) / NULLIF(COUNT(DISTINCT source.invoice) FILTER (WHERE source.invoice_type = 'sale'), 0)
-    comment: Gross product sales per sale invoice, GBP.
+    expr: SUM(source.net_sales) / NULLIF(COUNT(DISTINCT source.invoice) FILTER (WHERE source.invoice_type = 'sale'), 0)
+    comment: Net sales per sale invoice, GBP. Returns and discounts lower it (definitions.md).
     synonyms: [average order value, AOV]
 $$;
+
+-- Changing the definition: rerun step 1 and step 2, then `terraform plan` to confirm the analysts' grant is intact
+-- (CREATE OR REPLACE may reset grants; Terraform restores them).
 
 -- Step 2. Owner: the group accountable for the definitions (MD-01 flags a person-owned object)
 ALTER VIEW retail.gold.sales_metrics OWNER TO `retail_data_owners`;
