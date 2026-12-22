@@ -99,7 +99,7 @@ ALTER VIEW retail.gold.sales_metrics OWNER TO `retail_data_owners`;
 
 -- Step 3. Evidence (run as an all-regions reader). Targets in comments.
 
--- E1. Same numbers as the certified table, by day: target 0 rows
+-- E1. Same numbers as the certified table, by day: target 0 rows. Result 22 Dec: 0 rows (RC-07)
 WITH mv AS (
   SELECT business_date, country, MEASURE(net_sales) AS net_sales, MEASURE(gross_sales) AS gross_sales
   FROM retail.gold.sales_metrics GROUP BY ALL
@@ -111,17 +111,19 @@ WHERE d.net_sales IS DISTINCT FROM mv.net_sales OR d.gross_sales IS DISTINCT FRO
 
 -- E2. Why the view is on the line-level fact: customers are not additive.
 --     Adding daily_sales.known_customers over a month counts a customer once per day they bought.
+--     Result 22 Dec: Dec 2009 952 against 1,353 (+42%) (F060)
 SELECT m.month, m.customers_mv, d.customers_summed_from_days
 FROM (SELECT month, MEASURE(known_customers) AS customers_mv FROM retail.gold.sales_metrics GROUP BY ALL) m
 JOIN (SELECT DATE_TRUNC('MONTH', business_date) AS month, SUM(known_customers) AS customers_summed_from_days
       FROM retail.gold.daily_sales GROUP BY ALL) d ON d.month = m.month
 ORDER BY m.month LIMIT 6;
 
--- E3. Ratio at the grain asked vs average of daily ratios (the classic BI error)
+-- E3. Ratio at the grain asked vs average of daily ratios (the classic BI error). Result 22 Dec: 3.65% against 5.09%
 SELECT MEASURE(return_rate) AS return_rate_correct,
        (SELECT AVG(-returns / NULLIF(gross_sales, 0)) FROM retail.gold.daily_sales) AS average_of_daily_rates
 FROM retail.gold.sales_metrics;
 
--- E4. The row filter carries through: countries and rows seen through the view match daily_sales for this reader
+-- E4. The row filter carries through: countries and rows seen through the view match daily_sales for this reader.
+--     Result 22 Dec: 43 = 43 as an all-regions reader. As an analyst only, refused (F061: pipeline owner check)
 SELECT (SELECT COUNT(DISTINCT country) FROM retail.gold.daily_sales)                      AS countries_table,
        (SELECT COUNT(*) FROM (SELECT country FROM retail.gold.sales_metrics GROUP BY ALL)) AS countries_view;

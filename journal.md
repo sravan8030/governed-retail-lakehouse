@@ -990,3 +990,33 @@
 - PC: delete the exported history CSVs (one holds the ID). The downloaded zip and `.xlsx` are kept as a reference copy of the public source, recorded as an exception in `data_protection.md` section 8. Commit these docs.
 - Owners choose retention from the candidates (section 9).
 - 26 Dec or later: VACUUM Bronze and the key map. About 18 Jan: confirm the log entry is gone; test the semi-join delete.
+
+## 2026-12-22: metric view, and the analyst test explained
+
+**Done**
+- README brought up to date (status, layout, where the evidence is).
+- Metric view `retail.gold.sales_metrics` (`sql/29`, D043): 13 measures on the line-level fact, with comments and synonyms; owner `retail_data_owners`; analysts' SELECT through Terraform. Return rate and average invoice value (net sales per sale invoice, owner's choice) added to `definitions.md`.
+- Analyst test of the row filter rerun; cause of F032 found (F061). A deploy broke during the test (F062).
+
+**Evidence**
+
+| Check | Result |
+| --- | --- |
+| E1 view against `daily_sales`, by day and country | 0 rows (RC-07) |
+| E2 customers, Dec 2009 | 952 view, 1,353 summed from days (+42%) |
+| E3 return rate | 3.65% view, 5.09% average of daily rates (+40%) |
+| E4 countries, all-regions reader | 43 = 43 |
+| Owner | `retail_data_owners`, type METRIC_VIEW |
+| Analyst only (all-regions false) | `daily_sales`, `fact_sales` refused (owner authorization); `dim_date` 761 rows |
+| Engineers SELECT on `country_access` (Terraform, 1 change) | No change in the result; revoked again |
+| Deploy #18 | Failed while the developer was out of groups; passed on re-run |
+
+**Learned**
+- Non-additive measures belong in a semantic layer computed from lines, not in a daily table.
+- `SHOW GRANTS` shows a non-owner only the grants that concern them: run access reviews as an owner.
+- A pipeline's materialized views check access as the pipeline owner, so the tester and the owner must be different identities; on Free Edition they can't be.
+- A grant made to fix something it didn't fix is removed, not left.
+
+**Next**
+- Revoke the engineers grant (`terraform plan`: 1 to change). Commit on `metric-view-evidence`.
+- 21 Dec row, part 2: AI/BI dashboard on the metric view.

@@ -15,7 +15,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | ID | Control | Objective | Type | Owner | Evidence | Last result | Links |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AC-01 | Column-mask policy `mask_pii_pseudonymous` on schema `bronze` | Customer IDs readable only by `pii_readers` | Preventive | retail_data_stewards | `data_protection.md` section 3; sql/11 | Pass, 24 Nov | D010, D011, D012, D017 |
-| AC-02 | Row filter `filter_country` on Bronze and on `gold.fact_sales`, `daily_sales`, `daily_other_lines`, `dim_customer` | Regional analysts see only their countries | Preventive | retail_data_stewards | sql/19 G6 (attached), G7 (works) | Attached: pass, 1 Dec. Analyst test fails closed; positive test open | D016, F032 |
+| AC-02 | Row filter `filter_country` on Bronze and on `gold.fact_sales`, `daily_sales`, `daily_other_lines`, `dim_customer` | Regional analysts see only their countries | Preventive | retail_data_stewards | sql/19 G6 (attached), G7 (works) | Attached: pass, 1 Dec. Analyst test fails closed; positive test cannot run on pipeline tables with one person (F061), 22 Dec | D016, F032, F061 |
 | AC-03 | Customer minimised to a surrogate key | Raw customer IDs never leave `governance` | Preventive | retail_data_stewards | sql/17 E6 (raw IDs in outputs) | 0, 30 Nov | D010 |
 | AC-04 | Named grants for analysts on Gold | Analysts read only listed Gold tables; never pipeline internals | Preventive | retail_data_owners | sql/20 step 3; sql/22 step 2 | 8 named grants, none inherited; 0 on internals, 5 Dec | D025, F034 |
 | AC-05 | Governed tag `pii` with allowed values | No PII classification outside the agreed vocabulary | Guard | retail_data_stewards | Tag policy refuses other values | Refusal tested, 24 Nov | D017 |
@@ -59,6 +59,7 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | RC-04 | Silver to Gold, lines | Every Silver line is in the fact, other lines or stock movements | Detective | retail_data_owners | sql/19 G1b | 0 unaccounted, 1 Dec | D023, D024 |
 | RC-05 | Inside Gold | Measures add up; daily equals fact | Detective | retail_data_owners | sql/19 G2, G3 | 0, 1 Dec | D024 |
 | RC-06 | Type 2 product history | Every fact line finds exactly one version; no gaps or overlaps | Detective | retail_data_owners | sql/22 P1, P2 | 1,025,277 lines, 0 missing; 0 rows, 5 Dec | D027 |
+| RC-07 | Metric view to certified table | The governed measures give the same numbers as `daily_sales` | Detective | retail_data_owners | sql/29 E1 | 0 rows by day and country (net and gross sales), 22 Dec | D043, F060 |
 
 ## 5. Change and audit
 
@@ -94,7 +95,8 @@ Every control in the governed retail lakehouse: what it protects, how it works, 
 | Monitor thresholds tuned on the days they were judged on | Its false-positive rate is not known | v3 (week-level seasonal factor, separate sales bands, PSI smoothing) validated on a holdout, 3 to 14 Oct 2011, with the dashboard (21 Dec) |
 | Run-as identity broader than needed | `retail-deployer` is in `retail_data_engineers`, the group that owns the catalog and the bronze, silver and gold schemas | Grants are now code (AC-10); next, schema and catalog owners in Terraform, then move ownership to an admin group and give engineers only USE, CREATE and MODIFY where they write |
 | Drift check not scheduled; Terraform runs as a person | A manual grant is found only when someone runs `plan` | Terraform identity and remote state, then a scheduled `plan` in CI that fails on drift |
-| `daily_sales` not certified | Analyst row-filter test still open (F032) | Pipelines now run as a service principal; certify after the analyst test |
+| `daily_sales` not certified | Analyst row-filter positive test cannot run on pipeline tables with one person (F061) | Certify with the limit stated, or after a group-owned test table proves the filter; in an enterprise, a second person runs the test |
+| Production depends on a person's groups (F062) | Pipelines and three audit views are owned by the developer; removing their groups breaks prod runs | Pipelines created by CI as a service principal; check ownership before any group change |
 | Contract checks run by hand; feed contract unsigned | A broken promise is found only when someone runs the checks; the source has not agreed the resend rule | Run DC-02 after each gate run; source owner sign-off |
 | Manual lines and fees undefined | Part of other lines can't be classified as cost or revenue | Business owner question 6 |
 | Erasure trace in the Delta log (F056) | The erased customer's ID is readable through `DESCRIBE HISTORY` on Bronze | Ages out with log retention (about 18 Jan; check then). Test a semi-join delete so the next erasure records no literal |
